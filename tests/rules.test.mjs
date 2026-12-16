@@ -126,6 +126,21 @@ await t('ok mode cannot self approve', assertFails(knock(anon('a6'), 'a6', null,
 await t('bad mode rejected', assertFails(updateDoc(doc(boss, 'groups/g1'), { mode: 'open' })));
 await t('owner cannot hand group away', assertFails(updateDoc(doc(boss, 'groups/g1'), { owner: 'a1' })));
 
+// 모임 지우기: 모임장만, 닫는 중엔 아무도 새로 못 들어와요
+await t('member cannot close group', assertFails(updateDoc(doc(a1, 'groups/g1'), { closing: true })));
+await t('member cannot delete group', assertFails(deleteDoc(doc(a1, 'groups/g1'))));
+await t('creator makes group to delete', assertSucceeds(setDoc(doc(boss, 'groups/g9'), { name: '지울 모임', owner: 'boss', mode: 'ok', at: 1 })));
+await t('owner joins group to delete', assertSucceeds(setDoc(doc(boss, 'groups/g9/members/boss'), { nick: '모임장', color: '#fff', acc: 0, status: 'talk', joined: 1, ok: true })));
+await t('owner posts before closing', assertSucceeds(setDoc(doc(boss, 'groups/g9/chat/c1'), { uid: 'boss', text: 'hi', at: 1 })));
+await t('owner cannot set closing false', assertFails(updateDoc(doc(boss, 'groups/g9'), { closing: false })));
+await t('owner closes group', assertSucceeds(updateDoc(doc(boss, 'groups/g9'), { closing: true })));
+await t('nobody joins closed group', assertFails(setDoc(doc(anon('k9'), 'groups/g9/members/k9'), { nick: '늦게', color: '#fff', acc: 0, status: 'talk', joined: 1, ok: false })));
+await t('no new posts while closing', assertFails(setDoc(doc(boss, 'groups/g9/chat/c2'), { uid: 'boss', text: 'late', at: 2 })));
+await t('no new rooms while closing', assertFails(setDoc(doc(boss, 'groups/g9/rooms/r9'), { name: 'x', kind: 'meet', emoji: '📌', by: 'boss', at: 1 })));
+await t('old posts can still be wiped', assertSucceeds(deleteDoc(doc(boss, 'groups/g9/chat/c1'))));
+await t('owner leaves', assertSucceeds(deleteDoc(doc(boss, 'groups/g9/members/boss'))));
+await t('owner deletes group', assertSucceeds(deleteDoc(doc(boss, 'groups/g9'))));
+
 console.log(`rules: ${pass} passed, ${fail} failed`);
 await env.cleanup();
 process.exit(fail ? 1 : 0);

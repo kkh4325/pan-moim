@@ -1,7 +1,7 @@
 // 판 E2E 시험: 에뮬레이터가 떠 있어야 해요 (npx firebase emulators:start --project demo-pan)
 const { chromium } = require('playwright');
 const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
-const { doc, setDoc } = require('firebase/firestore');
+const { doc, setDoc, getDoc, getDocs, collection } = require('firebase/firestore');
 const fs = require('fs');
 const BASE = 'http://127.0.0.1:5000/';
 const OUT = process.env.OUT || require('path').join(__dirname, '..', 'shots') + '/';
@@ -215,6 +215,40 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
     await D.goto(BASE); await D.click('[data-act=mkstart]');
     await D.waitForSelector('#mk .err', { timeout: 10000 });
     console.log('not creator:', await txt(D, '#mk'));
+  });
+
+  // 12. 모임 지우기: 모임장만, 이름 확인 뒤 전부 지워요
+  await step('delete group', async () => {
+    const E = await ctx({ width: 390, height: 844 });
+    await E.goto(BASE + '?g=' + gid);
+    await E.waitForSelector('#joinSheet:not([hidden])', { timeout: 10000 });
+    await E.fill('#joinNick', '서연'); await E.fill('#joinPw', 'sesame1'); await E.click('#joinSave');
+    await E.waitForSelector('body:not(.gated)', { timeout: 10000 });
+    let roomIds = [];
+    await env.withSecurityRulesDisabled(async c => { roomIds = (await getDocs(collection(c.firestore(), 'groups/' + gid + '/rooms'))).docs.map(d => d.id); });
+    await A.goto(BASE + '?g=' + gid); await A.waitForSelector('body:not(.gated)', { timeout: 10000 });
+    await A.click('#adBtn');
+    await A.fill('#adDelName', '틀린 이름'); await A.click('#adDelBtn');
+    console.log('wrong name:', await txt(A, '#adDelMsg'));
+    const name = (await A.textContent('#panBtn')).trim();
+    await A.fill('#adDelName', name);
+    await A.$eval('#adDelBtn', el => el.scrollIntoView({ block: 'center' }));
+    await A.screenshot({ path: OUT + '14-delete.png' });
+    await A.click('#adDelBtn');
+    await A.waitForURL(u => !String(u).includes('g='), { timeout: 30000 });
+    await A.waitForFunction(() => document.querySelector('#toast').textContent.includes('모임을 지웠어요'), null, { timeout: 10000 });
+    console.log('A after delete:', await txt(A, '#toast'), '| home lists it?', (await txt(A, '#gateBody')).includes(name));
+    await E.waitForFunction(() => /모임이 닫혔어요|모임을 찾을 수 없어요/.test(document.querySelector('#gateBody').textContent), null, { timeout: 10000 });
+    console.log('member sees:', (await txt(E, '#gateBody')).slice(0, 40));
+    const left = {};
+    await env.withSecurityRulesDisabled(async c => {
+      const f = c.firestore(), g = 'groups/' + gid, out = left;
+      out.group = (await getDoc(doc(f, g))).exists();
+      for (const col of ['members', 'agendas', 'votes', 'chat', 'rooms', 'secret', 'pass', 'ids', 'bans', 'meet', 'roomlast', 'pokes', 'files', 'rounds']) { const n = (await getDocs(collection(f, g + '/' + col))).size; if (n) out[col] = n; }
+      for (const r of roomIds) for (const col of ['chat', 'agendas', 'meet']) { const n = (await getDocs(collection(f, g + '/rooms/' + r + '/' + col))).size; if (n) out[r + '/' + col] = n; }
+    });
+    console.log('left after delete:', JSON.stringify(left), '| rooms checked', roomIds.length);
+    if (left.group || Object.keys(left).length > 1) throw new Error('data left: ' + JSON.stringify(left));
   });
 
   await browser.close();

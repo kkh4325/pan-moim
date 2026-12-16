@@ -153,6 +153,8 @@ service cloud.firestore {
     }
 
     match /groups/{g} {
+      // 모임을 지우는 중이면 새로 생기는 건 막아요
+      function open() { return grp(g).get('closing', false) == false; }
       // 초대 링크를 가진 사람은 모임 이름과 입장 방식만 볼 수 있어요. 목록 훑기는 모임장 본인 것만.
       allow get: if signedIn();
       allow list: if signedIn() &amp;&amp; resource.data.owner == uid();
@@ -161,12 +163,15 @@ service cloud.firestore {
         &amp;&amp; request.resource.data.owner == uid()
         &amp;&amp; request.resource.data.name is string &amp;&amp; request.resource.data.name.size() &gt; 0 &amp;&amp; request.resource.data.name.size() &lt;= 24
         &amp;&amp; request.resource.data.mode in ['pw', 'pwok', 'ok'];
+      // closing: 모임장이 모임을 지우는 중이라는 표시 (되돌릴 수 없어요)
       allow update: if isOwner(g)
-        &amp;&amp; request.resource.data.keys().hasOnly(['name', 'owner', 'mode', 'at'])
+        &amp;&amp; request.resource.data.keys().hasOnly(['name', 'owner', 'mode', 'at', 'closing'])
+        &amp;&amp; (!('closing' in request.resource.data) || request.resource.data.closing == true)
         &amp;&amp; request.resource.data.owner == resource.data.owner
         &amp;&amp; request.resource.data.name is string &amp;&amp; request.resource.data.name.size() &gt; 0 &amp;&amp; request.resource.data.name.size() &lt;= 24
         &amp;&amp; request.resource.data.mode in ['pw', 'pwok', 'ok'];
-      allow delete: if false;
+      // 모임 지우기는 모임장만. 안의 내용은 앱이 먼저 다 지우고 마지막에 모임을 지워요.
+      allow delete: if isOwner(g);
 
       // 모임 비밀번호: 모임장만
       match /secret/{d} {
@@ -213,6 +218,7 @@ service cloud.firestore {
         allow create: if signedIn() &amp;&amp; uid() == u
           &amp;&amp; okShape(request.resource.data)
           &amp;&amp; !exists(/databases/$(database)/documents/groups/$(g)/bans/$(u))
+          &amp;&amp; open()
           &amp;&amp; (
             (isOwner(g) &amp;&amp; request.resource.data.ok == true)
             || (grp(g).mode == 'pw' &amp;&amp; request.resource.data.ok == true &amp;&amp; passedNow())
@@ -230,7 +236,7 @@ service cloud.firestore {
       // 방 목록은 멤버 모두에게 보이고, 방 안의 내용은 방 조건을 통과해야 보여요
       match /rooms/{rid} {
         allow read: if isMember(g);
-        allow create: if isMember(g) &amp;&amp; request.resource.data.by == uid() &amp;&amp; roomShape(request.resource.data);
+        allow create: if isMember(g) &amp;&amp; open() &amp;&amp; request.resource.data.by == uid() &amp;&amp; roomShape(request.resource.data);
         allow update: if isMember(g) &amp;&amp; (resource.data.by == uid() || isOwner(g)) &amp;&amp; request.resource.data.by == resource.data.by &amp;&amp; roomShape(request.resource.data);
         allow delete: if isMember(g) &amp;&amp; (resource.data.by == uid() || isOwner(g));
 
@@ -249,13 +255,15 @@ service cloud.firestore {
           );
         }
         match /{col}/{d} {
-          allow read, write: if roomOk();
+          allow read, update, delete: if roomOk();
+          allow create: if roomOk() &amp;&amp; open();
         }
       }
 
       // 전체 방의 의제·투표·수다방·제출함·자료 등
       match /{col}/{d} {
-        allow read, write: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']);
+        allow read, update, delete: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']);
+        allow create: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']) &amp;&amp; open();
       }
     }
   }

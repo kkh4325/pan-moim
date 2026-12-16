@@ -298,6 +298,10 @@ body.gated>.top,body.gated>.rooms,body.gated>.lounge,body.gated>main,body.gated>
 .gcard>p:last-child{margin-bottom:0}
 .gcard input[type=text],.gcard input[type=email],.inv input,.sheet input[type=password],.sheet input[type=email]{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;min-height:48px;font-size:16px}
 .gcard a.primary{display:inline-flex;align-items:center;text-decoration:none}
+.ad.danger{border-top:1px dashed var(--line);padding-top:14px}
+.ad.danger h3{color:var(--emd)}
+.dangerb{border:0;background:#B3261E;color:#fff;border-radius:12px;padding:0 18px;min-height:48px;font-weight:700;white-space:nowrap}
+.dangerb:disabled{background:var(--line);color:var(--sub)}
 .ghostb{border:1px solid var(--line);background:none;border-radius:12px;padding:0 18px;min-height:48px;font-weight:700}
 .glist{list-style:none;margin:0;padding:0}
 .glist li{border-top:1px dashed var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -474,6 +478,13 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
       </div>
     </section>
     <section class="ad"><h3>멤버 <span id="adN"></span></h3><ul class="mbl" id="adMembers"></ul></section>
+    <section class="ad danger">
+      <h3>모임 지우기</h3>
+      <p class="hint">의제, 대화, 방, 제출함, 멤버가 모두 지워지고 되돌릴 수 없어요. 들어와 있던 사람들에게는 '모임이 닫혔어요'라고 보여요.</p>
+      <label class="field" for="adDelName">확인을 위해 모임 이름을 그대로 넣어 주세요 · <b id="adDelHint"></b></label>
+      <div class="inv"><input id="adDelName" maxlength="24" autocomplete="off"><button type="button" class="dangerb" data-act="delgroup" id="adDelBtn">모임 지우기</button></div>
+      <p class="hint" id="adDelMsg" aria-live="polite"></p>
+    </section>
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button></div>
   </div>
 </div>
@@ -730,6 +741,7 @@ function idCell(u) {
 }
 function renderAd() {
   if ($('#adSheet').hidden || !owner) return;
+  $('#adDelHint').textContent = '“' + ((GRP && String(GRP.name || '').trim()) || '') + '”';
   const pend = pendingList(), mode = okMode(GRP && GRP.mode);
   setHTML($('#adPend'), pend.length
     ? `<h3>입장 신청 ${pend.length}</h3><ul class="mbl">${pend.map(m => `<li><span class="who">${av(m, 36, false)}<b>${esc(nick(m.id))}</b></span>${idCell(m.id)}<span class="bt"><button class="ok" data-act="approve" data-id="${esc(m.id)}">들이기</button><button class="no" data-act="reject" data-id="${esc(m.id)}">거절</button></span><small>${ago(m.joined)} 신청</small></li>`).join('')}</ul>`
@@ -822,7 +834,7 @@ function meetName() {
   return 'Pan' + Array.from(b, x => A[x % A.length]).join('');
 }
 function claimMeet(tok) {
-  if (meetClaimed === tok || !canAct() || locked) return;
+  if (meetClaimed === tok || !canAct() || locked || deleting || (GRP && GRP.closing)) return;
   meetClaimed = tok;
   PANFB.claim('groups/' + gid + '/' + P('meet') + '/room', {name: meetName(), by: pid, at: Date.now()}).catch(() => { meetClaimed = -1; });
 }
@@ -1522,6 +1534,8 @@ document.addEventListener('click', e => {
   if (a === 'mode') { setMode(b.dataset.v); return; }
   if (a === 'savepw') { savePw(); return; }
   if (a === 'copylink') { copyLink(); return; }
+  if (a === 'delgroup') { deleteGroup(false); return; }
+  if (a === 'delfinish') { deleteGroup(true); return; }
   if (a === 'glink') { glink(false); return; }
   if (a === 'gback') { glink(true); return; }
   if (a === 'unknock') { PANFB.remove('groups/' + gid + '/members/' + pid).catch(() => toast('취소하지 못했어요')); return; }
@@ -1655,6 +1669,7 @@ function failR(e, tok) {
 
 // 입구: 집 화면 → 입장(비밀번호·승인) → 판
 function gate(state, html) {
+  if (deleting && state !== 'deleted') return;
   gstate = state;
   document.body.classList.toggle('gated', state !== 'in');
   $('#gate').hidden = state === 'in';
@@ -1767,9 +1782,57 @@ function watchMe() {
     gate('knock', ''); openJoin(false);
   }, () => gate('error', errCard('모임 정보를 불러오지 못했어요')));
 }
+// 모임 지우기: 모임장만. 표시(closing)를 먼저 걸고, 안의 내용을 다 지운 뒤 마지막에 모임을 지워요.
+let deleting = false;
+async function deleteGroup(force) {
+  if (!owner || deleting || !gid) return;
+  const name = (GRP && String(GRP.name || '').trim()) || '';
+  const inp = $('#adDelName'), msg = force ? $('#gDelMsg') : $('#adDelMsg'), btn = force ? $('#gDelBtn') : $('#adDelBtn');
+  if (!force && inp.value.trim() !== name) { msg.textContent = '모임 이름이 달라요. 위에 보이는 이름을 그대로 넣어 주세요.'; inp.focus(); return; }
+  const base = 'groups/' + gid + '/';
+  btn.disabled = true; busy = true; deleting = true; msg.textContent = '지우는 중…';
+  try { if (!(GRP && GRP.closing)) await PANFB.patch('groups/' + gid, {closing: true}); }
+  catch (e) {
+    btn.disabled = false; busy = false; deleting = false;
+    msg.textContent = e && e.code === 'permission-denied' ? '지울 수 없어요. 운영자가 파이어베이스 잠금 규칙을 새 버전으로 바꿔야 해요. 아무것도 지워지지 않았어요.' : '지우지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.';
+    return;
+  }
+  let n = 0;
+  const wipe = async (col, keep) => {
+    const docs = (await PANFB.list(base + col)).filter(d => d.id !== keep);
+    for (let i = 0; i < docs.length; i += 400) {
+      await PANFB.batch(docs.slice(i, i + 400).map(d => ({op: 'delete', path: base + col + '/' + d.id})));
+      n += Math.min(400, docs.length - i); msg.textContent = `지우는 중… ${n}개`;
+    }
+  };
+  try {
+    const rooms = await PANFB.list(base + 'rooms');
+    for (const r of rooms) for (const c of [...ROOMCOLS, 'chat']) await wipe('rooms/' + r.id + '/' + c);
+    for (const c of [...ROOMCOLS, 'chat', 'roomlast', 'pokes', 'rooms', 'ids', 'bans', 'pass', 'secret']) await wipe(c);
+    await wipe('members', pid);
+    await PANFB.remove(base + 'members/' + pid);
+    await PANFB.remove('groups/' + gid);
+  } catch (e) {
+    deleting = false; busy = false; btn.disabled = false;
+    msg.textContent = '중간에 멈췄어요. 모임은 닫힌 상태예요. 다시 눌러서 마저 지워 주세요.';
+    return;
+  }
+  try { localStorage.setItem('pan-groups', JSON.stringify(recent().filter(x => x.g !== gid))); sessionStorage.setItem('pan-toast', '“' + name + '” 모임을 지웠어요'); } catch (e) {}
+  location.replace(location.pathname);
+}
+
 function onGroup(d) {
-  const first = !grpSeen; grpSeen = true;
+  const first = !grpSeen, prev = GRP; grpSeen = true;
   GRP = d;
+  if (deleting) return;
+  if (!d && prev) { inApp = false; closeSheets(); gate('nogroup', `<div class="gcard"><h1>모임이 닫혔어요</h1><p>모임장이 이 모임을 지웠어요.</p><a class="primary" href="${esc(location.pathname)}">처음 화면으로</a></div>`); return; }
+  if (d && d.closing) {
+    owner = d.owner === pid; inApp = false; closeSheets();
+    gate('nogroup', owner
+      ? `<div class="gcard"><h1>지우다 멈춘 모임이에요</h1><p>모임은 이미 닫혔어요. 남은 내용을 마저 지워 주세요.</p><button class="dangerb" id="gDelBtn" data-act="delfinish">마저 지우기</button><p class="hint" id="gDelMsg" aria-live="polite"></p></div>`
+      : `<div class="gcard"><h1>모임이 닫혔어요</h1><p>모임장이 이 모임을 지웠어요.</p><a class="primary" href="${esc(location.pathname)}">처음 화면으로</a></div>`);
+    return;
+  }
   if (!d) { gate('nogroup', `<div class="gcard"><h1>모임을 찾을 수 없어요</h1><p>링크가 맞는지 모임장에게 확인해 주세요.</p><a class="primary" href="${esc(location.pathname)}">처음 화면으로</a></div>`); return; }
   owner = d.owner === pid;
   if (first) watchMe();
