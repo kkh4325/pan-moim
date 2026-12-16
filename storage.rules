@@ -1,0 +1,20 @@
+rules_version = '2';
+// 판(PAN) 파일 잠금 규칙: 승인된 멤버만 올리고 볼 수 있어요. 파일 하나에 32MB까지.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function member(g) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/groups/$(g)/members/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/groups/$(g)/members/$(request.auth.uid)).data.ok == true;
+    }
+    function owner(g) {
+      return request.auth != null && firestore.get(/databases/(default)/documents/groups/$(g)).data.owner == request.auth.uid;
+    }
+    match /groups/{g}/{u}/{file} {
+      allow read: if member(g);
+      allow create: if member(g) && request.auth.uid == u && request.resource.size < 32 * 1024 * 1024;
+      allow update: if false;
+      allow delete: if request.auth != null && (request.auth.uid == u || owner(g));
+    }
+  }
+}

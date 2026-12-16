@@ -1,0 +1,14 @@
+{
+  "name": "pan-fb",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "esbuild src/fb.js --bundle --minify --format=iife --target=es2020 --outfile=public/fb.js"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "esbuild": "^0.28.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^15.40.0"
+  }
+}

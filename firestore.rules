@@ -1,0 +1,139 @@
+rules_version = '2';
+// 판(PAN) 데이터 잠금 규칙
+// - 모임(groups/{g}) 안의 내용은 승인된 멤버만 읽고 쓸 수 있어요.
+// - 비밀번호(secret)는 모임장만 읽어요. 입장할 때는 pass/{uid}에 적어서 서버가 맞는지 확인해요.
+// - 방마다 '멤버 누구나 / 구글 로그인한 멤버만 / 고른 사람만' 조건을 걸 수 있어요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    // 익명으로 들어왔다가 구글을 연결한 사람도 구글로 쳐요
+    function isGoogle() { return signedIn() && request.auth.token.firebase.get('identities', {}).keys().hasAny(['google.com']) && request.auth.token.get('email_verified', false) == true; }
+    function email() { return request.auth.token.email; }
+    function isOp() { return isGoogle() && exists(/databases/$(database)/documents/ops/$(email())); }
+    function isCreator() { return isGoogle() && (isOp() || exists(/databases/$(database)/documents/creators/$(email()))); }
+
+    function G(g) { return /databases/$(database)/documents/groups/$(g); }
+    function grp(g) { return get(G(g)).data; }
+    function isOwner(g) { return signedIn() && grp(g).owner == uid(); }
+    function memPath(g, u) { return /databases/$(database)/documents/groups/$(g)/members/$(u); }
+    function isMember(g) { return signedIn() && exists(memPath(g, uid())) && get(memPath(g, uid())).data.ok == true; }
+
+    // 운영자 / 모임을 만들 수 있는 사람 (이메일이 문서 이름)
+    match /ops/{e} {
+      allow get: if isGoogle() && email() == e;
+      allow list, write: if false;
+    }
+    match /creators/{e} {
+      allow get: if isGoogle() && (email() == e || isOp());
+      allow list, write: if isOp();
+    }
+
+    match /groups/{g} {
+      // 초대 링크를 가진 사람은 모임 이름과 입장 방식만 볼 수 있어요. 목록 훑기는 모임장 본인 것만.
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.owner == uid();
+      allow create: if isCreator()
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'mode', 'at'])
+        && request.resource.data.owner == uid()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
+        && request.resource.data.mode in ['pw', 'pwok', 'ok'];
+      allow update: if isOwner(g)
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'mode', 'at'])
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
+        && request.resource.data.mode in ['pw', 'pwok', 'ok'];
+      allow delete: if false;
+
+      // 모임 비밀번호: 모임장만
+      match /secret/{d} {
+        allow read, write: if isOwner(g);
+      }
+
+      // 입장할 때 적은 비밀번호: 지금 비밀번호와 같아야만 저장돼요
+      match /pass/{u} {
+        allow create, update: if signedIn() && uid() == u
+          && request.resource.data.keys().hasOnly(['pw', 'at'])
+          && request.resource.data.at == request.time
+          && exists(/databases/$(database)/documents/groups/$(g)/secret/pw)
+          && request.resource.data.pw == get(/databases/$(database)/documents/groups/$(g)/secret/pw).data.pw;
+        allow read, delete: if signedIn() && (uid() == u || isOwner(g));
+      }
+
+      // 내보낸 사람
+      match /bans/{u} {
+        allow read, write: if isOwner(g);
+      }
+
+      // 구글로 계정을 지킨 사람의 구글 이름·이메일: 본인과 모임장만 봐요
+      match /ids/{u} {
+        allow read: if signedIn() && (uid() == u || isOwner(g));
+        allow create, update: if isGoogle() && uid() == u
+          && request.resource.data.keys().hasOnly(['name', 'email', 'at'])
+          && request.resource.data.email == email();
+        allow delete: if signedIn() && (uid() == u || isOwner(g));
+      }
+
+      match /members/{u} {
+        function passedNow() {
+          return existsAfter(/databases/$(database)/documents/groups/$(g)/pass/$(u))
+            && getAfter(/databases/$(database)/documents/groups/$(g)/pass/$(u)).data.at == request.time;
+        }
+        function okShape(d) {
+          return d.keys().hasOnly(['nick', 'color', 'acc', 'status', 'joined', 'ok', 'g'])
+            && d.nick is string && d.nick.size() > 0 && d.nick.size() <= 12
+            && d.ok is bool
+            && (!('g' in d) || d.g == false || isGoogle());
+        }
+        allow get: if signedIn() && (uid() == u || isMember(g) || isOwner(g));
+        allow list: if isMember(g) || isOwner(g);
+        allow create: if signedIn() && uid() == u
+          && okShape(request.resource.data)
+          && !exists(/databases/$(database)/documents/groups/$(g)/bans/$(u))
+          && (
+            (isOwner(g) && request.resource.data.ok == true)
+            || (grp(g).mode == 'pw' && request.resource.data.ok == true && passedNow())
+            || (grp(g).mode == 'pwok' && request.resource.data.ok == false && passedNow())
+            || (grp(g).mode == 'ok' && request.resource.data.ok == false)
+          );
+        // 본인은 이름·색·꾸미기·상태만 바꿔요. 승인(ok)은 모임장만.
+        allow update: if (signedIn() && uid() == u
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick', 'color', 'acc', 'status', 'g'])
+            && okShape(request.resource.data))
+          || (isOwner(g) && okShape(request.resource.data));
+        allow delete: if signedIn() && (uid() == u || isOwner(g));
+      }
+
+      // 방 목록은 멤버 모두에게 보이고, 방 안의 내용은 방 조건을 통과해야 보여요
+      match /rooms/{rid} {
+        allow read: if isMember(g);
+        allow create: if isMember(g) && request.resource.data.by == uid() && roomShape(request.resource.data);
+        allow update: if isMember(g) && (resource.data.by == uid() || isOwner(g)) && request.resource.data.by == resource.data.by && roomShape(request.resource.data);
+        allow delete: if isMember(g) && (resource.data.by == uid() || isOwner(g));
+
+        function roomShape(d) {
+          return !('need' in d) || (d.need in ['all', 'google', 'pick'] && (d.need != 'pick' || d.pick is list));
+        }
+        function roomOk() {
+          let r = get(/databases/$(database)/documents/groups/$(g)/rooms/$(rid)).data;
+          let need = r.get('need', 'all');
+          return isMember(g) && (
+            need == 'all'
+            || isOwner(g)
+            || r.by == uid()
+            || (need == 'google' && isGoogle())
+            || (need == 'pick' && uid() in r.get('pick', []))
+          );
+        }
+        match /{col}/{d} {
+          allow read, write: if roomOk();
+        }
+      }
+
+      // 전체 방의 의제·투표·수다방·제출함·자료 등
+      match /{col}/{d} {
+        allow read, write: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']);
+      }
+    }
+  }
+}

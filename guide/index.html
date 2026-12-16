@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>판 파이어베이스 설정</title>
+<meta name="claude:search" content="모임 앱 '판'을 파이어베이스에 올리기 위한 한국어 설정 안내서예요. 프로젝트 만들기, 로그인 켜기, 데이터베이스와 잠금 규칙 붙여 넣기, 운영자 등록, 파일 저장소, 도메인 등록을 단계별 체크리스트로 따라 하고 진행률이 표시돼요. 잠금 규칙은 복사 버튼으로 바로 복사할 수 있어요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F1EA,#16171B);--card:light-dark(#FFFFFF,#202227);--ink:light-dark(#1B1D22,#F1EEE6);--sub:light-dark(#5E6270,#A7AAB3);--line:light-dark(#E4DFD4,#33353C);--em:#C4501E;--emd:light-dark(#A63F12,#F2A07A);--emt:light-dark(#FBE6DA,#3B2219);--co:light-dark(#2F5BD3,#8EA9F7);--cot:light-dark(#E3E9FB,#1E2741);--ok:light-dark(#1F7A4C,#7FD3A6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.6 'Noto Sans KR',system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+a{color:var(--co)}
+.hero{background:var(--em);color:#fff;padding:28px 16px 24px}
+.in{max-width:1180px;margin:0 auto}
+.brand{font:700 15px 'Space Grotesk','Noto Sans KR',sans-serif;margin:0 0 10px;opacity:.9}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.08;margin:0 0 10px;font-weight:900;letter-spacing:-.01em}
+.lead{margin:0;max-width:640px;font-size:17px}
+.prog{display:flex;align-items:center;gap:12px;margin-top:20px;max-width:640px}
+.pbar{flex:1;height:10px;border-radius:9px;background:rgba(255,255,255,.28);overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:#fff;border-radius:9px;transition:width .3s}
+#pt{font:700 15px 'Space Grotesk','Noto Sans KR',sans-serif;white-space:nowrap}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;padding:24px 16px 48px;align-items:start}
+@media(max-width:920px){.wrap{grid-template-columns:minmax(0,1fr)}}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.st{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px 18px}
+.sh{display:flex;align-items:center;gap:12px}
+.sh h2{font-size:19px;line-height:1.3;margin:0;flex:1}
+.t{font-size:13px;color:var(--sub);white-space:nowrap}
+.ck{position:relative;flex:none;width:44px;height:44px;display:grid;place-items:center;cursor:pointer}
+.ck input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.ck span{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--em);color:var(--emd);font:700 16px 'Space Grotesk',sans-serif}
+.ck input:checked+span{background:var(--ok);border-color:var(--ok);color:var(--card);font-size:0}
+.ck input:checked+span::after{content:"✓";font-size:20px}
+.ck input:focus-visible+span{outline:3px solid var(--co);outline-offset:2px}
+.st.done h2{color:var(--sub);text-decoration:line-through;text-decoration-thickness:1px}
+.sb{padding-left:56px}
+@media(max-width:600px){.sb{padding-left:0}.st{padding:14px}}
+.sb p,.sb ul,.sb ol{margin:10px 0 0}
+.sb ul,.sb ol{padding-left:20px}
+.sb li{margin:4px 0}
+.path{font-weight:700}
+.cp{font:500 14px 'Space Grotesk','Noto Sans KR',monospace;background:var(--cot);color:var(--ink);border:1px solid transparent;border-radius:8px;padding:1px 8px;cursor:pointer;min-height:28px}
+.cp:hover{border-color:var(--co)}.cp:focus-visible{outline:3px solid var(--co)}
+.cp.ok{background:var(--ok);color:var(--card)}
+.note{background:var(--emt);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:15px}
+.note b{color:var(--emd)}
+.code{margin-top:12px}
+.cbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:700 15px 'Noto Sans KR',sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn:focus-visible{outline:3px solid var(--co);outline-offset:2px}
+.btn.ok{background:var(--ok)}
+details summary{cursor:pointer;color:var(--sub);font-size:14px;min-height:44px;display:inline-flex;align-items:center;padding:0 6px}
+pre{background:light-dark(#1B1D22,#0F1013);color:#E9E6DE;border-radius:12px;padding:14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:420px;margin:6px 0 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin-top:12px}
+.opt{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.opt h3{margin:0 0 4px;font-size:16px}
+.opt p{margin:4px 0 0;font-size:15px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:1px 9px;background:var(--em);color:#fff;margin-left:6px;vertical-align:2px}
+aside{display:grid;gap:14px;position:sticky;top:16px}
+@media(max-width:920px){aside{position:static}}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.box h2{font-size:17px;margin:0 0 8px}
+.box ul{margin:0;padding-left:18px}
+.box li{margin:6px 0;font-size:15px}
+.send{border:2px solid var(--em)}
+.muted{color:var(--sub);font-size:14px}
+@media(prefers-reduced-motion:reduce){.pbar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="in">
+  <p class="brand">판 PAN · 설정 안내</p>
+  <h1>판을 파이어베이스에 올려요</h1>
+  <p class="lead">파이어베이스 콘솔에서 8단계, 20분쯤 걸려요. 끝나면 설정값 한 덩어리만 보내 주세요. 나머지는 제가 해요.</p>
+  <div class="prog"><div class="pbar"><i id="pb"></i></div><span id="pt">0 / 8 단계</span></div>
+</div></header>
+
+<div class="in wrap">
+<ol class="steps">
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="1" aria-label="1단계 완료"><span>1</span></label><h2>프로젝트 만들기</h2><span class="t">2분</span></div>
+<div class="sb">
+  <p><a href="https://console.firebase.google.com/" target="_blank" rel="noopener">console.firebase.google.com</a>에 구글 계정으로 들어가 <span class="path">프로젝트 만들기</span>를 눌러요.</p>
+  <ul>
+    <li>이름은 아무거나 괜찮아요. 예: <button class="cp">pan-moim</button></li>
+    <li>Google 애널리틱스는 꺼도 돼요. 나머지 질문은 기본값으로 넘어가요.</li>
+  </ul>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="2" aria-label="2단계 완료"><span>2</span></label><h2>웹 앱 추가하고 설정값 받아 두기</h2><span class="t">2분</span></div>
+<div class="sb">
+  <ul>
+    <li>프로젝트 첫 화면에서 <span class="path">웹 아이콘 &lt;/&gt;</span>을 눌러요.</li>
+    <li>앱 닉네임은 <button class="cp">판</button>. 'Firebase 호스팅도 설정'은 체크하지 않아도 돼요. <span class="path">앱 등록</span>.</li>
+    <li>화면에 나오는 코드에서 <code>const firebaseConfig = { … }</code> 부분을 복사해 메모장에 두세요. 마지막에 저한테 보내요.</li>
+  </ul>
+  <p class="note"><b>보내도 괜찮아요.</b> 이 값은 비밀번호가 아니라 '어느 프로젝트인지' 알려 주는 주소예요. 실제 잠금은 4단계의 잠금 규칙이 해요. 나중에 다시 보려면 <span class="path">톱니바퀴 → 프로젝트 설정 → 일반 → 내 앱</span>.</p>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="3" aria-label="3단계 완료"><span>3</span></label><h2>로그인 방식 켜기</h2><span class="t">2분</span></div>
+<div class="sb">
+  <p>왼쪽 메뉴 <span class="path">빌드(Build) → Authentication → 시작하기</span> → <span class="path">로그인 방법</span> 탭.</p>
+  <ul>
+    <li><span class="path">익명</span>을 사용 설정하고 저장해요. 친구들은 계정 없이 이걸로 들어와요.</li>
+    <li><span class="path">Google</span>을 사용 설정하고, '프로젝트 지원 이메일'에서 내 이메일을 골라 저장해요. 모임장과 '구글 로그인한 사람만' 방에 쓰여요.</li>
+  </ul>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="4" aria-label="4단계 완료"><span>4</span></label><h2>데이터베이스 만들고 잠금 규칙 붙여 넣기</h2><span class="t">4분</span></div>
+<div class="sb">
+  <ul>
+    <li><span class="path">빌드 → Firestore Database → 데이터베이스 만들기</span>.</li>
+    <li>위치는 <button class="cp">asia-northeast3</button> (서울). 한 번 정하면 못 바꿔요.</li>
+    <li><span class="path">프로덕션 모드</span>로 시작해요.</li>
+    <li>다 만들어지면 위쪽 <span class="path">규칙</span> 탭 → 안에 있는 글을 모두 지우고 → 아래 규칙을 붙여 넣고 → <span class="path">게시</span>.</li>
+  </ul>
+  <div class="code">
+    <div class="cbar"><button class="btn" data-copy="fsr">데이터베이스 규칙 복사</button><span class="muted">firestore.rules</span></div>
+    <details><summary>규칙 내용 보기</summary><pre id="fsr">rules_version = '2';
+// 판(PAN) 데이터 잠금 규칙
+// - 모임(groups/{g}) 안의 내용은 승인된 멤버만 읽고 쓸 수 있어요.
+// - 비밀번호(secret)는 모임장만 읽어요. 입장할 때는 pass/{uid}에 적어서 서버가 맞는지 확인해요.
+// - 방마다 '멤버 누구나 / 구글 로그인한 멤버만 / 고른 사람만' 조건을 걸 수 있어요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    // 익명으로 들어왔다가 구글을 연결한 사람도 구글로 쳐요
+    function isGoogle() { return signedIn() &amp;&amp; request.auth.token.firebase.get('identities', {}).keys().hasAny(['google.com']) &amp;&amp; request.auth.token.get('email_verified', false) == true; }
+    function email() { return request.auth.token.email; }
+    function isOp() { return isGoogle() &amp;&amp; exists(/databases/$(database)/documents/ops/$(email())); }
+    function isCreator() { return isGoogle() &amp;&amp; (isOp() || exists(/databases/$(database)/documents/creators/$(email()))); }
+
+    function G(g) { return /databases/$(database)/documents/groups/$(g); }
+    function grp(g) { return get(G(g)).data; }
+    function isOwner(g) { return signedIn() &amp;&amp; grp(g).owner == uid(); }
+    function memPath(g, u) { return /databases/$(database)/documents/groups/$(g)/members/$(u); }
+    function isMember(g) { return signedIn() &amp;&amp; exists(memPath(g, uid())) &amp;&amp; get(memPath(g, uid())).data.ok == true; }
+
+    // 운영자 / 모임을 만들 수 있는 사람 (이메일이 문서 이름)
+    match /ops/{e} {
+      allow get: if isGoogle() &amp;&amp; email() == e;
+      allow list, write: if false;
+    }
+    match /creators/{e} {
+      allow get: if isGoogle() &amp;&amp; (email() == e || isOp());
+      allow list, write: if isOp();
+    }
+
+    match /groups/{g} {
+      // 초대 링크를 가진 사람은 모임 이름과 입장 방식만 볼 수 있어요. 목록 훑기는 모임장 본인 것만.
+      allow get: if signedIn();
+      allow list: if signedIn() &amp;&amp; resource.data.owner == uid();
+      allow create: if isCreator()
+        &amp;&amp; request.resource.data.keys().hasOnly(['name', 'owner', 'mode', 'at'])
+        &amp;&amp; request.resource.data.owner == uid()
+        &amp;&amp; request.resource.data.name is string &amp;&amp; request.resource.data.name.size() &gt; 0 &amp;&amp; request.resource.data.name.size() &lt;= 24
+        &amp;&amp; request.resource.data.mode in ['pw', 'pwok', 'ok'];
+      allow update: if isOwner(g)
+        &amp;&amp; request.resource.data.keys().hasOnly(['name', 'owner', 'mode', 'at'])
+        &amp;&amp; request.resource.data.owner == resource.data.owner
+        &amp;&amp; request.resource.data.name is string &amp;&amp; request.resource.data.name.size() &gt; 0 &amp;&amp; request.resource.data.name.size() &lt;= 24
+        &amp;&amp; request.resource.data.mode in ['pw', 'pwok', 'ok'];
+      allow delete: if false;
+
+      // 모임 비밀번호: 모임장만
+      match /secret/{d} {
+        allow read, write: if isOwner(g);
+      }
+
+      // 입장할 때 적은 비밀번호: 지금 비밀번호와 같아야만 저장돼요
+      match /pass/{u} {
+        allow create, update: if signedIn() &amp;&amp; uid() == u
+          &amp;&amp; request.resource.data.keys().hasOnly(['pw', 'at'])
+          &amp;&amp; request.resource.data.at == request.time
+          &amp;&amp; exists(/databases/$(database)/documents/groups/$(g)/secret/pw)
+          &amp;&amp; request.resource.data.pw == get(/databases/$(database)/documents/groups/$(g)/secret/pw).data.pw;
+        allow read, delete: if signedIn() &amp;&amp; (uid() == u || isOwner(g));
+      }
+
+      // 내보낸 사람
+      match /bans/{u} {
+        allow read, write: if isOwner(g);
+      }
+
+      // 구글로 계정을 지킨 사람의 구글 이름·이메일: 본인과 모임장만 봐요
+      match /ids/{u} {
+        allow read: if signedIn() &amp;&amp; (uid() == u || isOwner(g));
+        allow create, update: if isGoogle() &amp;&amp; uid() == u
+          &amp;&amp; request.resource.data.keys().hasOnly(['name', 'email', 'at'])
+          &amp;&amp; request.resource.data.email == email();
+        allow delete: if signedIn() &amp;&amp; (uid() == u || isOwner(g));
+      }
+
+      match /members/{u} {
+        function passedNow() {
+          return existsAfter(/databases/$(database)/documents/groups/$(g)/pass/$(u))
+            &amp;&amp; getAfter(/databases/$(database)/documents/groups/$(g)/pass/$(u)).data.at == request.time;
+        }
+        function okShape(d) {
+          return d.keys().hasOnly(['nick', 'color', 'acc', 'status', 'joined', 'ok', 'g'])
+            &amp;&amp; d.nick is string &amp;&amp; d.nick.size() &gt; 0 &amp;&amp; d.nick.size() &lt;= 12
+            &amp;&amp; d.ok is bool
+            &amp;&amp; (!('g' in d) || d.g == false || isGoogle());
+        }
+        allow get: if signedIn() &amp;&amp; (uid() == u || isMember(g) || isOwner(g));
+        allow list: if isMember(g) || isOwner(g);
+        allow create: if signedIn() &amp;&amp; uid() == u
+          &amp;&amp; okShape(request.resource.data)
+          &amp;&amp; !exists(/databases/$(database)/documents/groups/$(g)/bans/$(u))
+          &amp;&amp; (
+            (isOwner(g) &amp;&amp; request.resource.data.ok == true)
+            || (grp(g).mode == 'pw' &amp;&amp; request.resource.data.ok == true &amp;&amp; passedNow())
+            || (grp(g).mode == 'pwok' &amp;&amp; request.resource.data.ok == false &amp;&amp; passedNow())
+            || (grp(g).mode == 'ok' &amp;&amp; request.resource.data.ok == false)
+          );
+        // 본인은 이름·색·꾸미기·상태만 바꿔요. 승인(ok)은 모임장만.
+        allow update: if (signedIn() &amp;&amp; uid() == u
+            &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nick', 'color', 'acc', 'status', 'g'])
+            &amp;&amp; okShape(request.resource.data))
+          || (isOwner(g) &amp;&amp; okShape(request.resource.data));
+        allow delete: if signedIn() &amp;&amp; (uid() == u || isOwner(g));
+      }
+
+      // 방 목록은 멤버 모두에게 보이고, 방 안의 내용은 방 조건을 통과해야 보여요
+      match /rooms/{rid} {
+        allow read: if isMember(g);
+        allow create: if isMember(g) &amp;&amp; request.resource.data.by == uid() &amp;&amp; roomShape(request.resource.data);
+        allow update: if isMember(g) &amp;&amp; (resource.data.by == uid() || isOwner(g)) &amp;&amp; request.resource.data.by == resource.data.by &amp;&amp; roomShape(request.resource.data);
+        allow delete: if isMember(g) &amp;&amp; (resource.data.by == uid() || isOwner(g));
+
+        function roomShape(d) {
+          return !('need' in d) || (d.need in ['all', 'google', 'pick'] &amp;&amp; (d.need != 'pick' || d.pick is list));
+        }
+        function roomOk() {
+          let r = get(/databases/$(database)/documents/groups/$(g)/rooms/$(rid)).data;
+          let need = r.get('need', 'all');
+          return isMember(g) &amp;&amp; (
+            need == 'all'
+            || isOwner(g)
+            || r.by == uid()
+            || (need == 'google' &amp;&amp; isGoogle())
+            || (need == 'pick' &amp;&amp; uid() in r.get('pick', []))
+          );
+        }
+        match /{col}/{d} {
+          allow read, write: if roomOk();
+        }
+      }
+
+      // 전체 방의 의제·투표·수다방·제출함·자료 등
+      match /{col}/{d} {
+        allow read, write: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']);
+      }
+    }
+  }
+}</pre></details>
+  </div>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="5" aria-label="5단계 완료"><span>5</span></label><h2>나를 운영자로 등록</h2><span class="t">2분</span></div>
+<div class="sb">
+  <p>운영자는 모임을 만들 수 있고, '모임을 만들 수 있는 사람'을 앱 안에서 추가할 수 있어요. 아무나 모임을 만들지 못하게 하는 장치예요.</p>
+  <ul>
+    <li>Firestore의 <span class="path">데이터</span> 탭 → <span class="path">컬렉션 시작</span>.</li>
+    <li>컬렉션 ID: <button class="cp">ops</button></li>
+    <li>문서 ID: <b>내 구글 이메일</b>을 소문자로 그대로 (예: name@gmail.com). '자동 ID'를 누르면 안 돼요.</li>
+    <li>필드: 이름 <button class="cp">at</button>, 유형 <b>number</b>, 값 <button class="cp">1</button> → 저장.</li>
+  </ul>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="6" aria-label="6단계 완료"><span>6</span></label><h2>파일 올리기: 켤지 정하기</h2><span class="t">3분</span></div>
+<div class="sb">
+  <p>발표 자료나 제출함에 파일을 직접 올리려면 Storage가 필요해요. 안 켜도 앱은 다 돌아가고, 파일은 구글 드라이브 같은 링크로 나누면 돼요. 나중에 켜도 돼요.</p>
+  <div class="two">
+    <div class="opt"><h3>지금 켜기</h3>
+      <p><span class="path">빌드 → Storage → 시작하기</span>. 요금제 업그레이드(Blaze, 카드 등록)를 물어볼 수 있어요. 무료 한도 안에서는 0원이에요.</p>
+      <p>위치는 <button class="cp">us-central1</button> 같은 미국 지역을 고르면 무료 한도(5GB)가 적용돼요. 서울을 고르면 아주 적지만 요금이 붙을 수 있어요.</p>
+      <p>만들어지면 <span class="path">규칙</span> 탭에 아래 규칙을 붙여 넣고 게시. 'Firestore에 접근 권한' 허용 창이 뜨면 허용해요.</p>
+    </div>
+    <div class="opt"><h3>나중에 <span class="tag">가볍게</span></h3>
+      <p>건너뛰어요. 카드 등록 없이 무료 요금제(Spark)로 계속 써요. 앱에서는 파일 대신 링크를 올리게 돼요.</p>
+    </div>
+  </div>
+  <p class="note"><b>업그레이드했다면</b> 콘솔의 <span class="path">사용량 및 결제 → 세부정보 및 설정</span>에서 예산 알림(예: 월 1,000원)을 걸어 두세요. 알림은 돈을 막지는 않고 알려만 줘요.</p>
+  <div class="code">
+    <div class="cbar"><button class="btn" data-copy="str">파일 규칙 복사</button><span class="muted">storage.rules</span></div>
+    <details><summary>규칙 내용 보기</summary><pre id="str">rules_version = '2';
+// 판(PAN) 파일 잠금 규칙: 승인된 멤버만 올리고 볼 수 있어요. 파일 하나에 32MB까지.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function member(g) {
+      return request.auth != null
+        &amp;&amp; firestore.exists(/databases/(default)/documents/groups/$(g)/members/$(request.auth.uid))
+        &amp;&amp; firestore.get(/databases/(default)/documents/groups/$(g)/members/$(request.auth.uid)).data.ok == true;
+    }
+    function owner(g) {
+      return request.auth != null &amp;&amp; firestore.get(/databases/(default)/documents/groups/$(g)).data.owner == request.auth.uid;
+    }
+    match /groups/{g}/{u}/{file} {
+      allow read: if member(g);
+      allow create: if member(g) &amp;&amp; request.auth.uid == u &amp;&amp; request.resource.size &lt; 32 * 1024 * 1024;
+      allow update: if false;
+      allow delete: if request.auth != null &amp;&amp; (request.auth.uid == u || owner(g));
+    }
+  }
+}</pre></details>
+  </div>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="7" aria-label="7단계 완료"><span>7</span></label><h2>어디에 올릴지 정하기</h2><span class="t">1분</span></div>
+<div class="sb">
+  <div class="two">
+    <div class="opt"><h3>GitHub Pages <span class="tag">추천</span></h3>
+      <p>저장소 하나만 만들어 주면 제가 코드를 올리고, 고칠 때마다 바로 반영해요. 코드도 거기 안전하게 남아요.</p>
+      <p>무료로 쓰려면 저장소를 공개로 만들어야 해요. 코드에 비밀은 없어서 괜찮아요.</p>
+    </div>
+    <div class="opt"><h3>Firebase Hosting</h3>
+      <p>주소가 <code>프로젝트이름.web.app</code>이 돼요. 대신 올릴 때마다 내 컴퓨터에서 명령어를 직접 돌려야 해요.</p>
+    </div>
+  </div>
+</div></li>
+
+<li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="8" aria-label="8단계 완료"><span>8</span></label><h2>구글 로그인 허용 주소 넣기</h2><span class="t">1분</span></div>
+<div class="sb">
+  <p><span class="path">Authentication → 설정 → 승인된 도메인 → 도메인 추가</span>.</p>
+  <ul>
+    <li>GitHub Pages라면: <code>깃허브아이디.github.io</code> (예: abc.github.io)</li>
+    <li>Firebase Hosting이라면: 이미 들어가 있어서 할 일 없어요.</li>
+  </ul>
+  <p class="muted">이걸 빠뜨리면 구글 로그인 창이 안 뜨고 오류가 나요.</p>
+</div></li>
+
+</ol>
+
+<aside>
+  <div class="box send">
+    <h2>다 하면 보내 줄 것</h2>
+    <ul>
+      <li>2단계의 <code>firebaseConfig</code> 덩어리 (채팅에 그대로 붙여 넣기)</li>
+      <li>파일 올리기: 켰는지, 나중인지</li>
+      <li>올릴 곳: GitHub Pages면 저장소를 만들자고 말해 주세요</li>
+    </ul>
+    <p class="muted">비밀번호나 카드 번호, 구글 계정 암호는 절대 보내지 마세요. 필요 없어요.</p>
+  </div>
+  <div class="box">
+    <h2>알아 둘 점</h2>
+    <ul>
+      <li>무료 요금제로 하루 읽기 5만 번, 쓰기 2만 번까지 돼요. 소모임에는 넉넉해요.</li>
+      <li>'비밀번호만' 입장은 누가 계속 맞혀 볼 수 있어서 약해요. 기본은 '비밀번호 + 모임장 승인'이에요.</li>
+      <li>올린 파일은 주소를 아는 사람이면 열 수 있어요. 파일 주소를 밖에 퍼뜨리지 마세요.</li>
+      <li>내보낸 사람을 다시 받아 주는 버튼은 아직 없어요. Firestore 데이터에서 그 모임의 <code>bans</code> 문서를 지우면 풀려요.</li>
+      <li>실명 확인은 못 해요. 구글 로그인으로 이름과 이메일까지만 확인돼요.</li>
+    </ul>
+  </div>
+</aside>
+</div>
+
+<script>
+{
+  const KEY = 'pan-setup-v1';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+  const boxes = [...document.querySelectorAll('.ck input')];
+  const paint = () => {
+    let n = 0;
+    for (const b of boxes) { b.closest('.st').classList.toggle('done', b.checked); if (b.checked) n++; }
+    document.getElementById('pt').textContent = n + ' / ' + boxes.length + ' 단계';
+    document.getElementById('pb').style.width = (n / boxes.length * 100) + '%';
+  };
+  for (const b of boxes) {
+    b.checked = !!saved[b.dataset.k];
+    b.addEventListener('change', () => {
+      saved[b.dataset.k] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+      paint();
+    });
+  }
+  paint();
+
+  const flash = (el, txt) => {
+    const old = el.dataset.t || el.textContent;
+    el.dataset.t = old;
+    el.textContent = txt; el.classList.add('ok');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.textContent = old; el.classList.remove('ok'); }, 1600);
+  };
+  const pick = (node) => {
+    const r = document.createRange(); r.selectNodeContents(node);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  };
+  const copy = async (text, el, node) => {
+    try { await navigator.clipboard.writeText(text); flash(el, '복사했어요'); }
+    catch (e) {
+      if (node) { const d = node.closest('details'); if (d) d.open = true; pick(node); }
+      flash(el, '선택해 뒀어요. 직접 복사해 주세요');
+    }
+  };
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-copy]');
+    if (b) { const pre = document.getElementById(b.dataset.copy); copy(pre.textContent, b, pre); return; }
+    const c = ev.target.closest('.cp');
+    if (c) copy(c.dataset.t || c.textContent, c, c);
+  });
+}
+</script>
+</body>
+</html>

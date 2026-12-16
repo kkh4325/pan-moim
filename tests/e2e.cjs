@@ -1,0 +1,197 @@
+// 판 E2E 시험: 에뮬레이터가 떠 있어야 해요 (npx firebase emulators:start --project demo-pan)
+const { chromium } = require('playwright');
+const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
+const { doc, setDoc } = require('firebase/firestore');
+const fs = require('fs');
+const BASE = 'http://127.0.0.1:5000/';
+const OUT = process.env.OUT || require('path').join(__dirname, '..', 'shots') + '/';
+const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const env = await initializeTestEnvironment({ projectId: 'demo-pan', firestore: { rules: fs.readFileSync(__dirname + '/../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
+  await env.clearFirestore();
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-pan/accounts', { method: 'DELETE' });
+  await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'ops/boss@x.com'), { at: 1 }); });
+
+  const browser = await chromium.launch();
+  const errs = [];
+  async function ctx(vp, google, scheme) {
+    const c = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme || 'light', deviceScaleFactor: 1 });
+    await c.route('**/config.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: cfg }));
+    if (google) await c.addInitScript(g => { window.__panFakeGoogle = g; }, google);
+    const p = await c.newPage();
+    const tag = google ? google.email : 'anon';
+    p.on('pageerror', e => errs.push(tag + ' pageerror: ' + e.message));
+    p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|favicon|Failed to load resource|PERMISSION_DENIED|permission-denied|Missing or insufficient/.test(m.text())) errs.push(tag + ' console: ' + m.text().slice(0, 240)); });
+    return p;
+  }
+  const txt = (p, s) => p.evaluate(s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, s);
+  const pages = {};
+  const step = async (name, fn) => { try { await fn(); } catch (e) { errs.push('STEP ' + name + ': ' + e.message.split('\n')[0]); console.log('✗ step', name, e.message.split('\n')[0]);
+    for (const [k, p] of Object.entries(pages)) { try { await p.screenshot({ path: OUT + 'fail-' + name.replace(/\W/g, '') + '-' + k + '.png' }); console.log('   ', k, JSON.stringify(await p.evaluate(() => ({ gated: document.body.className, lock: document.querySelector('#lockp') && document.querySelector('#lockp').hidden, note: document.querySelector('#notice').textContent, toast: document.querySelector('#toast').textContent, h1: (document.querySelector('#rhead h1') || {}).textContent, url: location.href })))); } catch (x) {} } } };
+
+  // 1. 모임장: 구글 로그인 → 모임 만들기
+  const A = await ctx(null, { sub: 'boss-sub', email: 'boss@x.com', email_verified: true, name: '김모임' });
+  let gid = null;
+  await step('create', async () => {
+    await A.goto(BASE); await A.waitForSelector('[data-act=mkstart]');
+    await A.screenshot({ path: OUT + '1-home.png' });
+    await A.click('[data-act=mkstart]');
+    await A.waitForSelector('#mkName', { timeout: 10000 });
+    await A.fill('#mkName', '토요 데이터 스터디'); await A.fill('#mkNick', '모임장'); await A.fill('#mkPw', 'sesame1');
+    await A.screenshot({ path: OUT + '2-create.png', fullPage: true });
+    await A.click('#mkSave');
+    await A.waitForURL(/\?g=/, { timeout: 10000 });
+    await A.waitForSelector('#adSheet:not([hidden])', { timeout: 10000 });
+    gid = new URL(A.url()).searchParams.get('g');
+    console.log('created', gid, '|', await txt(A, '#panBtn'), '| link', await A.inputValue('#adLink'));
+    await A.waitForTimeout(400);
+    await A.screenshot({ path: OUT + '3-admin.png' });
+    await A.click('#adSheet [data-act=close]');
+  });
+
+  // 2. 친구: 링크로 들어와서 비밀번호 → 승인 대기
+  const B = await ctx({ width: 390, height: 844 }); pages.B = B; pages.A = A;
+  await step('knock', async () => {
+    await B.goto(BASE + '?g=' + gid);
+    await B.waitForSelector('#joinSheet:not([hidden])', { timeout: 10000 });
+    console.log('knock:', await txt(B, '#joinTitle'), '|', await txt(B, '#joinSave'), '| pw box', await B.isVisible('#joinPw'), '| back', await B.isVisible('#joinBack'));
+    await B.screenshot({ path: OUT + '4-knock-mob.png' });
+    await B.fill('#joinNick', '민지'); await B.fill('#joinPw', 'wrong'); await B.click('#joinSave');
+    await B.waitForSelector('#joinErr:not([hidden])', { timeout: 10000 });
+    console.log('wrong pw:', await txt(B, '#joinErr'));
+    await B.fill('#joinPw', 'sesame1'); await B.click('#joinSave');
+    await B.waitForSelector('.gpend', { timeout: 10000 });
+    console.log('pending:', await txt(B, '.gpend h1'));
+    await B.screenshot({ path: OUT + '5-pending-mob.png' });
+  });
+
+  // 3. 모임장 승인 → 친구 자동 입장
+  await step('approve', async () => {
+    await A.waitForSelector('#adCnt:not([hidden])', { timeout: 10000 });
+    console.log('owner badge:', await txt(A, '#adBtn'), '| toast', await txt(A, '#toast'));
+    await A.click('#adBtn'); await A.waitForSelector('[data-act=approve]');
+    await A.screenshot({ path: OUT + '6-admin-pending.png' });
+    await A.click('[data-act=approve]');
+    await B.waitForSelector('body:not(.gated)', { timeout: 10000 });
+    await B.waitForTimeout(500);
+    console.log('B in:', await txt(B, '#panBtn'), '| members', await B.$$eval('.mem', els => els.length), '| admin btn', await B.isVisible('#adBtn'));
+    await B.screenshot({ path: OUT + '7-in-mob.png' });
+    await A.click('#adSheet [data-act=close]');
+  });
+
+  // 4. 수다방 + 의제
+  await step('chat', async () => {
+    await B.click('#chatFab'); await B.fill('#chatIn', '안녕하세요!'); await B.press('#chatIn', 'Enter');
+    await A.waitForFunction(() => document.querySelector('#chatList').textContent.includes('안녕하세요!'), null, { timeout: 10000 });
+    console.log('A got chat');
+    await B.click('[data-act=chatclose]');
+    await B.fill('#newTitle', '다음 달 교재 정하기'); await B.press('#newTitle', 'Enter');
+    await A.waitForFunction(() => document.querySelector('#agendas').textContent.includes('다음 달 교재'), null, { timeout: 10000 });
+    console.log('A sees agenda');
+  });
+
+  // 5. 구글 연결한 사람만 들어오는 방
+  await step('room', async () => {
+    await A.click('[data-act=newroom]'); await A.fill('#reName', '운영진 회의');
+    await A.click('[data-act=need][data-v=google]');
+    await A.screenshot({ path: OUT + '8-room-sheet.png' });
+    await A.click('#reSave');
+    await B.waitForFunction(() => [...document.querySelectorAll('.rc')].some(e => e.textContent.includes('운영진')), null, { timeout: 10000 });
+    await B.click('.rc:has-text("운영진")');
+    await B.waitForSelector('#lockp:not([hidden])', { timeout: 10000 });
+    console.log('B locked:', await txt(B, '#lockp b'), '| chip', await B.getAttribute('.rc:has-text("운영진")', 'aria-label'));
+    await B.screenshot({ path: OUT + '9-locked-mob.png' });
+    await B.evaluate(() => { window.__panFakeGoogle = { sub: 'minji-sub', email: 'minji@example.com', email_verified: true, name: '김민지' }; });
+    await B.click('#lockp [data-act=glink]');
+    await B.waitForEvent('load', { timeout: 10000 });
+    await B.waitForSelector('body:not(.gated)', { timeout: 10000 });
+    await B.waitForSelector('#lockp[hidden]', { state: 'attached', timeout: 10000 });
+    console.log('B toast after link:', await txt(B, '#toast'));
+    console.log('B unlocked:', await txt(B, '#rhead h1'));
+    await B.click('[data-act=profile]'); await B.waitForSelector('#joinAcct:not([hidden])');
+    console.log('B acct:', await txt(B, '#joinAcct'));
+    await B.click('#joinSheet [data-act=close]');
+  });
+
+  // 6. 모임장은 구글 이름·이메일을 봐요
+  await step('ids', async () => {
+    await A.click('#adBtn');
+    await A.waitForFunction(() => document.querySelector('#adMembers').textContent.includes('minji@example.com'), null, { timeout: 10000 });
+    console.log('admin members:', JSON.stringify(await A.$$eval('#adMembers li', ls => ls.map(l => l.textContent.replace(/\s+/g, ' ').trim()))));
+    await A.screenshot({ path: OUT + '10-admin-members.png' });
+    await A.click('#adSheet [data-act=close]');
+  });
+
+  // 7. 파일 올리기 (파워포인트도)
+  await step('upload', async () => {
+    await B.click('#rc-main'); await B.waitForTimeout(300); await B.click('#tb-files');
+    await B.click('[data-act=filenew]');
+    await B.setInputFiles('#flFile', { name: '발표.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from('fake pptx bytes') });
+    await B.fill('#flName', '12월 발표 자료');
+    await B.click('#flSave');
+    await B.waitForFunction(() => document.querySelector('#files').textContent.includes('12월 발표 자료'), null, { timeout: 15000 });
+    await A.click('#rc-main'); await A.waitForTimeout(300); await A.click('#tb-files');
+    await A.waitForFunction(() => document.querySelector('#files').textContent.includes('12월 발표 자료'), null, { timeout: 10000 });
+    const href = await A.getAttribute('#files .fcard h4 a', 'href');
+    const r = await A.evaluate(async h => { const x = await fetch(h); return x.status + ' ' + (await x.text()); }, href);
+    console.log('file:', await txt(A, '#files .fcard'), '| fetch', r);
+  });
+
+  // 8. 내보내기
+  await step('kick', async () => {
+    await A.click('#adBtn');
+    await A.click('#adMembers [data-act=kick]'); await A.waitForTimeout(100); await A.click('#adMembers [data-act=kick]');
+    await B.waitForSelector('.gcard h1:has-text("모임에서 나왔어요")', { timeout: 10000 });
+    console.log('B kicked:', await txt(B, '#gateBody h1'));
+    await B.reload();
+    await B.waitForSelector('#joinSheet:not([hidden])', { timeout: 10000 });
+    await B.fill('#joinNick', '민지2'); await B.fill('#joinPw', 'sesame1'); await B.click('#joinSave');
+    await B.waitForSelector('#joinErr:not([hidden])', { timeout: 10000 });
+    console.log('banned knock:', await txt(B, '#joinErr'));
+    await A.click('#adSheet [data-act=close]');
+  });
+
+  // 9. 비밀번호만 모드 + 다크 데스크톱 입장 화면
+  await step('pw mode', async () => {
+    await A.click('#adBtn'); await A.click('[data-act=mode][data-v=pw]');
+    await A.waitForFunction(() => document.querySelector('[data-act=mode][data-v=pw]').getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+    await A.click('#adSheet [data-act=close]');
+    const C = await ctx({ width: 1280, height: 900 }, null, 'dark');
+    await C.goto(BASE + '?g=' + gid);
+    await C.waitForSelector('#joinSheet:not([hidden])', { timeout: 10000 });
+    console.log('pw mode knock:', await txt(C, '#joinSave'), '|', await txt(C, '#joinNote'));
+    await C.screenshot({ path: OUT + '11-knock-dark.png' });
+    await C.fill('#joinNick', '준호'); await C.fill('#joinPw', 'sesame1'); await C.click('#joinSave');
+    await C.waitForSelector('body:not(.gated)', { timeout: 10000 });
+    await C.waitForTimeout(600);
+    console.log('C in directly:', await C.$$eval('.mem', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim())));
+    await C.click('.rc:has-text("운영진")'); await C.waitForSelector('#lockp:not([hidden])', { timeout: 10000 });
+    await C.screenshot({ path: OUT + '12-locked-dark.png' });
+  });
+
+  // 10. 모임장 집 화면
+  await step('home', async () => {
+    await A.goto(BASE); await A.waitForSelector('.glist a', { timeout: 10000 });
+    await A.waitForTimeout(600);
+    console.log('home groups:', JSON.stringify(await A.$$eval('.glist a', ls => ls.map(l => l.textContent.trim()))), '| op box', await A.isVisible('#opForm'));
+    await A.fill('#opEmail', 'Friend@Example.com'); await A.click('#opForm button');
+    await A.waitForFunction(() => document.querySelector('#opBox').textContent.includes('friend@example.com'), null, { timeout: 10000 });
+    await A.screenshot({ path: OUT + '13-home-owner.png', fullPage: true });
+    console.log('creator added');
+  });
+
+  // 11. 허락 안 된 구글 계정은 모임을 못 만들어요
+  await step('not creator', async () => {
+    const D = await ctx(null, { sub: 'x-sub', email: 'nobody@example.com', email_verified: true, name: '아무개' });
+    await D.goto(BASE); await D.click('[data-act=mkstart]');
+    await D.waitForSelector('#mk .err', { timeout: 10000 });
+    console.log('not creator:', await txt(D, '#mk'));
+  });
+
+  await browser.close();
+  await env.cleanup();
+  console.log('errors', JSON.stringify(errs, null, 1));
+  process.exit(0);
+})();
