@@ -68,6 +68,15 @@ main{max-width:1180px;margin:0 auto;padding:18px 16px 64px;container-type:inline
 .rhead h1{font-size:24px;font-weight:900;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}
 .kind{font-size:13px;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
 .rhead .link{margin-inline-start:auto}
+.meetbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px 10px 14px;margin-bottom:14px}
+.meetbar .mi{font-size:24px;line-height:1}
+.meetbar .mt{flex:1 1 180px;display:flex;flex-direction:column;line-height:1.35}
+.meetbar .mt b{font-size:15px}
+.meetbar .mt small{color:var(--sub);font-size:13px}
+.meetbar .acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.meetbar a.primary{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}
+.meetbar .mh{flex-basis:100%;margin:0;color:var(--sub);font-size:12px}
+.sys a{color:var(--co);font-weight:700;font-size:13px;padding:0 4px;text-decoration:none}
 .archn{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:8px 8px 8px 14px;margin-bottom:14px;color:var(--sub);font-size:14px}
 .tabbar{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;width:fit-content;max-width:100%;margin-bottom:18px;overflow-x:auto}
 .tabbar button{border:0;background:none;border-radius:999px;padding:0 16px;min-height:40px;font-weight:700;font-size:15px;color:var(--sub);display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
@@ -363,6 +372,7 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
   <div id="notice" class="notice" hidden></div>
   <div id="poke" class="poke" hidden></div>
   <div class="rhead" id="rhead"></div>
+  <div class="meetbar" id="meetbar" hidden></div>
   <div class="lockp" id="lockp" hidden></div>
   <div class="archn" id="archn" hidden></div>
   <div class="tabbar" id="tabbar" role="tablist" aria-label="방 메뉴"></div>
@@ -433,6 +443,15 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
     <h2>모임 이름</h2>
     <p>맨 위에 보이는 모임 이름이에요. 모두에게 똑같이 바뀌어요.</p>
     <input type="text" id="panName" maxlength="24" placeholder="예: 토요 데이터 스터디" aria-label="모임 이름">
+    <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary">저장</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="mtSheet" hidden>
+  <form class="panel" id="mtForm" autocomplete="off" novalidate>
+    <h2>회의 링크 바꾸기</h2>
+    <p>구글 미트나 줌 링크를 붙여 넣으면 '회의 들어가기'가 그 링크로 바뀌어요. 비워 두고 저장하면 판이 만든 무료 회의(Jitsi)로 돌아가요.</p>
+    <input type="url" id="mtUrl" maxlength="500" placeholder="https://meet.google.com/..." aria-label="회의 링크">
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary">저장</button></div>
   </form>
 </div>
@@ -556,13 +575,13 @@ const KINDS = {
 };
 const EMOJI = ['🗳️','📚','📁','☕','🔥','🎤','🎮','🌱','💡','📌','🍀','🎨'];
 const TABS = [['decide', '정하기'], ['submit', '제출함'], ['files', '자료']];
-const ROOMCOLS = ['agendas', 'votes', 'fires', 'comments', 'quests', 'rounds', 'subs', 'files'];
+const ROOMCOLS = ['agendas', 'votes', 'fires', 'comments', 'quests', 'rounds', 'subs', 'files', 'meet'];
 const EVTAB = {new: 'decide', dec: 'decide', round: 'submit', sub: 'submit', order: 'submit', file: 'files'};
 const TABCOL = {decide: 'agendas', submit: 'rounds', files: 'files'};
 const MAXF = 32 * 1024 * 1024;
 
 const G = {members: {}, rooms: {}, roomlast: {}, meta: null, poke: null};
-const blank = () => ({agendas: {}, votes: {}, fires: {}, comments: {}, quests: {}, chat: {}, rounds: {}, subs: {}, files: {}});
+const blank = () => ({agendas: {}, votes: {}, fires: {}, comments: {}, quests: {}, chat: {}, rounds: {}, subs: {}, files: {}, meet: {}});
 let R = blank();
 let db = null, assets = null, pid = null, ro = false, owner = false, offline = false, sel = null, armed = null;
 let gid = null, GRP = null, ME = null, grpSeen = false, inApp = false, gstate = 'loading', IDS = {}, SECRET = null, locked = false, knownPend = null, gUnsubs = [], mkMode = 'pwok', reNeed = 'all';
@@ -794,6 +813,62 @@ function focusKey(a) {
   const d = a.dataset || {}; if (!d.act) return null;
   return `[data-act="${CSS.escape(d.act)}"]` + (d.id != null ? `[data-id="${CSS.escape(d.id)}"]` : '') + (d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : '');
 }
+// 화상 회의: 방마다 무료 Jitsi 회의 주소 하나. 모임장이나 방 만든 사람은 미트·줌 링크로 바꿀 수 있어요.
+const MEET_SHOW = 2 * 60 * 60 * 1000;
+let meetClaimed = -1;
+function meetName() {
+  const A = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = new Uint8Array(18);
+  crypto.getRandomValues(b);
+  return 'Pan' + Array.from(b, x => A[x % A.length]).join('');
+}
+function claimMeet(tok) {
+  if (meetClaimed === tok || !canAct() || locked) return;
+  meetClaimed = tok;
+  PANFB.claim('groups/' + gid + '/' + P('meet') + '/room', {name: meetName(), by: pid, at: Date.now()}).catch(() => { meetClaimed = -1; });
+}
+const meetRoom = () => { const m = R.meet.room; return m && typeof m === 'object' ? m : null; };
+const meetCustom = () => { const m = meetRoom(); return m ? safeLink(m.url) : ''; };
+function meetUrl() {
+  const c = meetCustom(); if (c) return c;
+  const m = meetRoom(), n = m && String(m.name || '');
+  if (!/^[A-Za-z0-9]{12,64}$/.test(n)) return '';
+  const subj = ((GRP && String(GRP.name || '').trim()) || '판') + ' · ' + roomOf(rid).name;
+  const q = v => encodeURIComponent(JSON.stringify(v));
+  return `https://meet.jit.si/${n}#userInfo.displayName=${q(nick(pid))}&config.subject=${q(subj)}`;
+}
+function meetWho() {
+  const now = Date.now();
+  return Object.entries(R.meet).filter(([k, v]) => k.startsWith('p~') && v && G.members[k.slice(2)] && now - num(v.at) < MEET_SHOW)
+    .sort((x, y) => num(x[1].at) - num(y[1].at)).map(([k]) => k.slice(2));
+}
+const meetEditor = () => canAct() && (owner || (rid !== 'main' && roomOf(rid).by === pid));
+function renderMeet() {
+  const el = $('#meetbar'), show = inApp && !!db && !locked && member();
+  el.hidden = !show;
+  if (!show) { setHTML(el, ''); return; }
+  const url = meetUrl(), who = meetWho(), custom = !!meetCustom(), me = who.includes(pid);
+  const sub = who.length ? '들어간 사람 · ' + who.map(u => esc(nick(u)) + (u === pid ? ' (나)' : '')).join(', ')
+    : custom ? esc(host(url)) + ' 링크로 열려요' : '아무도 없어요. 누르면 새 창에서 열려요.';
+  const go = url ? `<a class="primary" href="${esc(url)}" target="_blank" rel="noopener" data-act="meetgo">회의 들어가기</a>` : '<span class="hint">회의 방을 준비하는 중…</span>';
+  setHTML(el, `<span class="mi" aria-hidden="true">🎥</span><div class="mt"><b>화상 회의</b><small>${sub}</small></div><div class="acts">${me ? '<button class="link" data-act="meetout">나왔어요</button>' : ''}${meetEditor() ? '<button class="link" data-act="meetedit">링크 바꾸기</button>' : ''}${go}</div>`
+    + (url && !custom && !who.length ? '<p class="mh">처음 여는 사람은 Jitsi 화면에서 구글 등으로 로그인해야 회의가 시작돼요. 다른 사람은 로그인 없이 들어와요.</p>' : ''));
+}
+function meetGo() {
+  if (!canAct()) return;
+  const first = !meetWho().length, me = 'p~' + pid;
+  D(P('meet') + '/' + me).set({at: Date.now()}).catch(() => {});
+  const last = num(LS.get('pan-meet-said-' + rid));
+  if (first && Date.now() - last > 10 * 60 * 1000) { LS.set('pan-meet-said-' + rid, Date.now()); sysChat('meet', 'room', ''); }
+}
+function saveMeet() {
+  const raw = $('#mtUrl').value.trim();
+  const u = raw ? normLink(raw) : '';
+  if (raw && !u) { toast('https://로 시작하는 회의 링크를 넣어 주세요'); $('#mtUrl').focus(); return; }
+  const ref = D(P('meet') + '/room'), base = {by: pid, at: Date.now()};
+  w(() => u ? ref.set(Object.assign({url: u}, base), {merge: true}) : ref.set(Object.assign({url: PANFB.delField()}, base), {merge: true}),
+    u ? '회의 링크를 바꿨어요' : '판이 만든 무료 회의로 돌아갔어요').then(ok => { if (ok) closeSheets(); });
+}
+
 function render() {
   const a = document.activeElement, fk = focusKey(a);
   let s0 = null, s1 = null; try { s0 = a.selectionStart; s1 = a.selectionEnd; } catch (e) {}
@@ -828,6 +903,7 @@ function renderTop() {
 function renderHead() {
   const r = roomOf(rid), T = curTab();
   setHTML($('#rhead'), `<span class="e" aria-hidden="true">${r.emoji}</span><h1>${esc(r.name)}</h1><span class="kind">${KINDS[r.kind].l}</span>${canAct() && (owner || (rid !== 'main' && r.by === pid)) ? '<button class="link" data-act="roomedit">방 설정</button>' : ''}`);
+  renderMeet();
   const lp = $('#lockp'); lp.hidden = !locked; $('#tabbar').hidden = locked;
   setHTML(lp, !locked ? '' : r.need === 'google'
     ? `<b>🔒 구글을 연결한 멤버만 들어오는 방이에요</b><p>구글로 계정을 지키면 바로 들어갈 수 있어요.</p><button class="primary" data-act="glink">구글로 계정 지키기</button>`
@@ -994,7 +1070,7 @@ function renderPoke() {
 
 // chat
 function chatList() {
-  return Object.entries(R.chat).filter(([, m]) => m && G.members[m.uid] && (m.k === 'sys' ? (EVTAB[m.ev] || m.ev === 'room') : String(m.text || '').trim()))
+  return Object.entries(R.chat).filter(([, m]) => m && G.members[m.uid] && (m.k === 'sys' ? (EVTAB[m.ev] || m.ev === 'room' || m.ev === 'meet') : String(m.text || '').trim()))
     .map(([id, m]) => ({id, ...m})).sort((x, y) => num(x.at) - num(y.at) || (x.id < y.id ? -1 : 1));
 }
 const isStk = m => m.k === 'stk' && STK.includes(m.text);
@@ -1016,6 +1092,7 @@ function sysHTML(m) {
   else if (m.ev === 'order') { const o = Array.isArray(m.o) ? m.o.filter(u => typeof u === 'string').slice(0, 30) : []; line = `${who}님이 발표 순서를 뽑았어요 · “${t}”` + (o.length ? `<span class="ordl">${o.map((u, i) => `${i + 1}. ${esc(nick(u))}`).join(' · ')}</span>` : ''); }
   else if (m.ev === 'file') line = `${who}님이 자료를 올렸어요 · “${t}”`;
   else if (m.ev === 'room') { const ok = G.rooms[ref], r = roomOf(ref); line = `${who}님이 새 방을 만들었어요 · ${ok ? r.emoji + ' ' + esc(r.name) : '“' + t + '”'}`; if (ok && ref !== rid) btn = `<button data-act="goroom" data-id="${esc(ref)}">가기</button>`; }
+  else if (m.ev === 'meet') { line = `🎥 ${who}님이 화상 회의에 들어갔어요`; const u = meetUrl(); if (u && !locked && m.uid !== pid) btn = `<a href="${esc(u)}" target="_blank" rel="noopener" data-act="meetgo">같이 들어가기</a>`; }
   const tb = EVTAB[m.ev];
   if (tb && R[TABCOL[tb]][ref]) btn = `<button data-act="jump" data-id="${esc(ref)}" data-tab="${tb}">보기</button>`;
   return `<div class="sys" data-mid="${esc(m.id)}"><span>${line}</span>${btn}</div>`;
@@ -1171,7 +1248,7 @@ function armOr(tag, fn) {
 }
 
 // sheets
-const SHEETS = ['#joinSheet', '#panSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
+const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
 function openSheet(s, f) { $(s).hidden = false; setTimeout(() => { const el = $(f); if (el) el.focus(); }, 50); }
 function anySheet() { return SHEETS.some(s => !$(s).hidden); }
 function closeSheets() { if (busy) return; SHEETS.forEach(s => { $(s).hidden = true; }); if (gstate === 'knock') $('#joinSheet').hidden = false; }
@@ -1387,6 +1464,7 @@ function listenR(name, tok) {
     if (tok !== roomTok) return;
     const o = {}; for (const d of s.docs) o[d.id] = d.data();
     R[name] = o;
+    if (name === 'meet' && !s.metadata.fromCache && !o.room) claimMeet(tok);
     if (!s.metadata.fromCache) { rl.add(name); clearTimeout(loadTimer); note(''); }
     else if (s.size) rl.add(name);
     schedule();
@@ -1495,6 +1573,9 @@ document.addEventListener('click', e => {
   else if (a === 'joinnow') openJoin(false);
   else if (a === 'newroom') openRoomSheet(null);
   else if (a === 'roomedit') openRoomSheet(rid);
+  else if (a === 'meetgo') meetGo();
+  else if (a === 'meetout') { if (canAct()) w(() => D(P('meet') + '/p~' + pid).delete()); }
+  else if (a === 'meetedit') { if (!meetEditor()) return; $('#mtUrl').value = meetCustom(); openSheet('#mtSheet', '#mtUrl'); }
   else if (a === 'rearch' || a === 'unarch') {
     const r = a === 'unarch' ? rid : reId, arch = a === 'rearch';
     if (!r || r === 'main' || !G.rooms[r]) return;
@@ -1518,6 +1599,7 @@ function doSubmit(f) {
   else if (f.id === 'joinForm') saveJoin();
   else if (f.id === 'panForm') { const n = $('#panName').value.trim().slice(0, 24); if (!n) { $('#panName').focus(); return; } w(() => PANFB.patch('groups/' + gid, {name: n}), '모임 이름을 바꿨어요').then(ok => { if (ok) { $('#panSheet').hidden = true; remember(gid, n); } }); }
   else if (f.id === 'mkForm') mkSave();
+  else if (f.id === 'mtForm') saveMeet();
   else if (f.id === 'opForm') opAdd();
   else if (f.id === 'reForm') saveRoom();
   else if (f.id === 'rdForm') saveRound();

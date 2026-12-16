@@ -92,6 +92,33 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
     console.log('A sees agenda');
   });
 
+  // 4-1. 화상 회의 버튼
+  await step('meet', async () => {
+    const href = p => p.getAttribute('#meetbar a[data-act=meetgo]', 'href');
+    await A.waitForSelector('#meetbar a[data-act=meetgo]', { timeout: 10000 });
+    await B.waitForSelector('#meetbar a[data-act=meetgo]', { timeout: 10000 });
+    const ha = await href(A), hb = await href(B);
+    if (!/^https:\/\/meet\.jit\.si\/Pan[A-Za-z0-9]{18}#/.test(ha)) throw new Error('bad jitsi link ' + ha);
+    if (ha.split('#')[0] !== hb.split('#')[0]) throw new Error('A and B got different rooms');
+    console.log('jitsi room shared:', ha.split('#')[0].slice(0, 30) + '…', '| B name in link', decodeURIComponent(hb.split('#')[1]).slice(0, 40));
+    const [pop] = await Promise.all([B.context().waitForEvent('page'), B.click('#meetbar a[data-act=meetgo]')]);
+    await pop.close().catch(() => {});
+    await A.waitForFunction(() => document.querySelector('#meetbar').textContent.includes('민지'), null, { timeout: 10000 });
+    await A.waitForFunction(() => document.querySelector('#chatList').textContent.includes('화상 회의에 들어갔어요'), null, { timeout: 10000 });
+    console.log('A meetbar:', await txt(A, '#meetbar'), '| chat join link', await A.isVisible('#chatList .sys a[data-act=meetgo]'));
+    await A.screenshot({ path: OUT + '7b-meet-desk.png' });
+    await B.screenshot({ path: OUT + '7c-meet-mob.png' });
+    if (await B.isVisible('#meetbar [data-act=meetedit]')) throw new Error('member should not see link edit');
+    await A.click('#meetbar [data-act=meetedit]'); await A.fill('#mtUrl', 'meet.google.com/abc-defg-hij'); await A.click('#mtForm button.primary');
+    await B.waitForFunction(() => (document.querySelector('#meetbar a[data-act=meetgo]') || {}).href === 'https://meet.google.com/abc-defg-hij', null, { timeout: 10000 });
+    console.log('B custom link:', await txt(B, '#meetbar .mt small'));
+    await B.click('#meetbar [data-act=meetout]');
+    await A.waitForFunction(() => !document.querySelector('#meetbar').textContent.includes('민지'), null, { timeout: 10000 });
+    await A.click('#meetbar [data-act=meetedit]'); await A.fill('#mtUrl', ''); await A.click('#mtForm button.primary');
+    await B.waitForFunction(() => /^https:\/\/meet\.jit\.si\//.test((document.querySelector('#meetbar a[data-act=meetgo]') || {}).href || ''), null, { timeout: 10000 });
+    console.log('meet: left + reset to jitsi ok');
+  });
+
   // 5. 구글 연결한 사람만 들어오는 방
   await step('room', async () => {
     await A.click('[data-act=newroom]'); await A.fill('#reName', '운영진 회의');

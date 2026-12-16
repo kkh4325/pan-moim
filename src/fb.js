@@ -6,7 +6,7 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, connectFirestoreEmulator, doc, collection, setDoc, updateDoc, deleteDoc, addDoc,
-  onSnapshot, getDoc, getDocs, query, where, writeBatch, serverTimestamp, deleteField,
+  onSnapshot, getDoc, getDocs, query, where, writeBatch, serverTimestamp, deleteField, runTransaction,
 } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 
@@ -109,6 +109,13 @@ const listenCol = (p, cb, err) => onSnapshot(collection(fs, p), q => { const o =
 const put = (p, d, merge) => setDoc(doc(fs, p), d, merge ? { merge: true } : {});
 const patch = (p, d) => updateDoc(doc(fs, p), d);
 const remove = p => deleteDoc(doc(fs, p));
+// 문서가 없을 때만 만들어요. 두 사람이 동시에 눌러도 하나만 남아요. 있던(또는 새로 만든) 내용을 돌려줘요.
+const claim = (p, d) => runTransaction(fs, async t => {
+  const r = doc(fs, p), s = await t.get(r);
+  if (s.exists()) return s.data();
+  t.set(r, d);
+  return d;
+});
 
 // 파일: 모임 폴더/내 신분증/무작위-이름. 어떤 종류든 올라가요 (32MB까지).
 function files(gid) {
@@ -128,7 +135,7 @@ function files(gid) {
 }
 
 window.PANFB = {
-  init, ready, me, isGoogle, googleInfo, google, logout, scoped, batch, getOne, listen, listenCol, list, put, patch, remove, myGroups, newId, files,
+  init, ready, me, isGoogle, googleInfo, google, logout, scoped, batch, getOne, listen, listenCol, list, put, patch, remove, claim, myGroups, newId, files,
   now: serverTimestamp, delField: deleteField,
   storage: () => !!st,
 };

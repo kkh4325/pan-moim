@@ -95,6 +95,15 @@ await t('pick room', assertSucceeds(setDoc(doc(boss, 'groups/g1/rooms/r2'), { na
 await t('picked member reads', assertSucceeds(getDocs(collection(a1, 'groups/g1/rooms/r2/agendas'))));
 await t('unpicked member blocked', assertFails(getDocs(collection(a2, 'groups/g1/rooms/r2/agendas'))));
 await t('non-creator cannot open room', assertFails(updateDoc(doc(a2, 'groups/g1/rooms/r2'), { need: 'all' })));
+
+// 화상 회의 주소: 멤버만, 잠긴 방은 방 조건대로
+await t('member sets main meeting', assertSucceeds(setDoc(doc(a1, 'groups/g1/meet/room'), { name: 'PanAbcdefghijkl', by: 'a1', at: 1 })));
+await t('member marks joined', assertSucceeds(setDoc(doc(a2, 'groups/g1/meet/p~a2'), { at: 1 })));
+await t('outsider cannot read meeting', assertFails(getDoc(doc(anon('zz'), 'groups/g1/meet/room'))));
+await t('signed-out cannot read meeting', assertFails(getDoc(doc(nobody, 'groups/g1/meet/room'))));
+await t('owner sets pick-room meeting', assertSucceeds(setDoc(doc(boss, 'groups/g1/rooms/r2/meet/room'), { name: 'PanSecretRoomName', by: 'boss', at: 1 })));
+await t('picked member reads room meeting', assertSucceeds(getDoc(doc(a1, 'groups/g1/rooms/r2/meet/room'))));
+await t('unpicked member cannot read room meeting', assertFails(getDoc(doc(a2, 'groups/g1/rooms/r2/meet/room'))));
 await t('open room for all', assertSucceeds(setDoc(doc(a1, 'groups/g1/rooms/r3'), { name: '수다', kind: 'free', emoji: '☕', by: 'a1', at: 1 })));
 await t('everyone reads open room', assertSucceeds(getDocs(collection(a2, 'groups/g1/rooms/r3/chat'))));
 await t('outsider blocked from open room', assertFails(getDocs(collection(anon('zz'), 'groups/g1/rooms/r3/chat'))));
