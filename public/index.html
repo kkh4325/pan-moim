@@ -140,6 +140,11 @@ h3{font-size:18px;font-weight:700;line-height:1.35;margin:0;overflow-wrap:anywhe
 .dec.no{border-inline-start-color:var(--meh)}
 .badge{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;margin-bottom:6px;background:var(--cot);color:var(--co)}
 .badge.no{background:var(--bg);color:var(--sub)}
+.badge.rule{background:var(--emt);color:var(--emd)}
+.rbody{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;background:var(--bg);border-radius:12px;padding:12px 14px;margin:10px 0 4px}
+.rbody.clip{max-height:11em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent)}
+#dcAdd{min-height:36px}
+.sec-h .hint{margin-inline-start:auto}
 .quests{list-style:none;margin:12px 0 8px;padding:0}
 .quests li{display:flex;align-items:center;gap:8px;border-top:1px dashed var(--line);padding:4px 0}
 .quests label{display:flex;align-items:center;gap:10px;flex:1;min-height:40px;cursor:pointer}
@@ -392,7 +397,7 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
         <div id="agendas"><p class="load">판을 불러오는 중…</p></div>
       </section>
       <section aria-labelledby="h-done">
-        <div class="sec-h"><h2 id="h-done">정한 것</h2><p class="hint" id="doneHint"></p></div>
+        <div class="sec-h"><h2 id="h-done">정한 것</h2><p class="hint" id="doneHint"></p><button class="link" id="dcAdd" data-act="dcnew" hidden>+ 직접 올리기</button></div>
         <div id="decided"></div>
       </section>
     </div>
@@ -448,6 +453,20 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
     <p>맨 위에 보이는 모임 이름이에요. 모두에게 똑같이 바뀌어요.</p>
     <input type="text" id="panName" maxlength="24" placeholder="예: 토요 데이터 스터디" aria-label="모임 이름">
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary">저장</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="dcSheet" hidden>
+  <form class="panel" id="dcForm" autocomplete="off" novalidate>
+    <h2 id="dcH">정한 것 직접 올리기</h2>
+    <p>투표 없이 바로 '정한 것'에 올려요. 예전에 정한 회칙이나 규칙을 옮겨 둘 때 써요. 모임장만 올릴 수 있어요.</p>
+    <label class="field" for="dcTitle">제목</label>
+    <input type="text" id="dcTitle" maxlength="80" placeholder="예: 2020년 모임 운영 회칙">
+    <label class="field" for="dcDate">정한 날</label>
+    <input type="date" id="dcDate">
+    <label class="field" for="dcBody">내용 (선택)</label>
+    <textarea id="dcBody" maxlength="10000" rows="10" placeholder="회의록이나 회칙을 그대로 붙여 넣어도 돼요. 줄바꿈도 그대로 보여요."></textarea>
+    <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary" id="dcSave">올리기</button></div>
   </form>
 </div>
 
@@ -587,7 +606,7 @@ const KINDS = {
 const EMOJI = ['🗳️','📚','📁','☕','🔥','🎤','🎮','🌱','💡','📌','🍀','🎨'];
 const TABS = [['decide', '정하기'], ['submit', '제출함'], ['files', '자료']];
 const ROOMCOLS = ['agendas', 'votes', 'fires', 'comments', 'quests', 'rounds', 'subs', 'files', 'meet'];
-const EVTAB = {new: 'decide', dec: 'decide', round: 'submit', sub: 'submit', order: 'submit', file: 'files'};
+const EVTAB = {new: 'decide', dec: 'decide', rule: 'decide', round: 'submit', sub: 'submit', order: 'submit', file: 'files'};
 const TABCOL = {decide: 'agendas', submit: 'rounds', files: 'files'};
 const MAXF = 32 * 1024 * 1024;
 
@@ -596,7 +615,8 @@ const blank = () => ({agendas: {}, votes: {}, fires: {}, comments: {}, quests: {
 let R = blank();
 let db = null, assets = null, pid = null, ro = false, owner = false, offline = false, sel = null, armed = null;
 let gid = null, GRP = null, ME = null, grpSeen = false, inApp = false, gstate = 'loading', IDS = {}, SECRET = null, locked = false, knownPend = null, gUnsubs = [], mkMode = 'pwok', reNeed = 'all';
-const reP = new Set();
+const reP = new Set(), openBody = new Set();
+let dcId = null;
 let composing = false, compEl = null, pending = false, queued = false, deferSubmit = null, joinOpenedOnce = false, loadTimer = null;
 let rid = 'main', tab = null, roomTok = 0, unsubs = [], showArch = false, pendingFlash = null, busy = false;
 let chatOpen = false, chatReady = false, chatIds = [], chatSig = '', selMsg = null, unread = 0;
@@ -985,6 +1005,36 @@ ${act ? `<div class="chips">${CHIPS.map(c => `<button data-act="chip" data-id="$
 </article>`;
   }).join(''));
 }
+const dotDate = t => { const d = new Date(num(t)); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
+function openDc(id) {
+  if (!(canAct() && owner)) return;
+  const a = id && R.agendas[id];
+  dcId = a ? id : null;
+  $('#dcH').textContent = a ? '정한 것 고치기' : '정한 것 직접 올리기';
+  $('#dcSave').textContent = a ? '저장' : '올리기';
+  $('#dcTitle').value = a ? String(a.title || '') : '';
+  $('#dcDate').value = ymd(a ? new Date(num(a.decidedAt)) : new Date());
+  $('#dcDate').max = ymd(new Date());
+  $('#dcBody').value = a ? String(a.body || '') : '';
+  openSheet('#dcSheet', '#dcTitle');
+}
+function saveDc() {
+  if (!(canAct() && owner)) return;
+  const title = $('#dcTitle').value.trim().slice(0, 80);
+  if (!title) { $('#dcTitle').focus(); return; }
+  const dv = $('#dcDate').value, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dv);
+  const when = m ? new Date(+m[1], +m[2] - 1, +m[3], 12).getTime() : Date.now();
+  const body = $('#dcBody').value.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 10000);
+  const edit = dcId && R.agendas[dcId], id = edit ? dcId : rnd('a');
+  const data = {title, body, decidedAt: when};
+  w(() => edit ? D(P('agendas') + '/' + id).update(data)
+    : D(P('agendas') + '/' + id).set(Object.assign({by: pid, at: Date.now(), state: 'decided', kind: 'rule', result: 'yes', decidedBy: pid}, data)),
+    edit ? '고쳤어요' : "'정한 것'에 올렸어요").then(ok => {
+    if (!ok) return;
+    closeSheets();
+    if (!edit) { tab = 'decide'; pendingFlash = id; sysChat('rule', id, title); render(); }
+  });
+}
 function renderDone() {
   const list = Object.entries(R.agendas).filter(([, a]) => a && a.state === 'decided').map(([id, a]) => ({id, ...a})).sort((x, y) => num(y.decidedAt) - num(x.decidedAt));
   const qs = Object.entries(R.quests).filter(([, q]) => q && R.agendas[q.aid]).map(([id, q]) => ({id, ...q})).sort((x, y) => num(x.at) - num(y.at));
@@ -992,14 +1042,17 @@ function renderDone() {
   $('#doneHint').textContent = list.length ? `결정 ${list.length}개 · 남은 할 일 ${open}개` : '';
   if (!ready('agendas')) { setHTML($('#decided'), ''); return; }
   const act = canAct();
+  $('#dcAdd').hidden = !(act && owner);
   setHTML($('#decided'), list.length ? list.map(a => {
-    const tl = a.tally || {}, no = a.result === 'no', aid = esc(a.id), mine = qs.filter(q => q.aid === a.id);
+    const tl = a.tally || {}, rule = a.kind === 'rule', no = !rule && a.result === 'no', aid = esc(a.id), mine = qs.filter(q => q.aid === a.id);
+    const body = rule ? String(a.body || '') : '', long = body.length > 280 || body.split('\n').length > 7, open = openBody.has(a.id);
     return `<article class="card dec${no ? ' no' : ''}" id="card-${aid}">
-<span class="badge${no ? ' no' : ''}">${no ? '안 하기로 함' : '하기로 함'}</span><h3>${esc(a.title)}</h3>
-<p class="meta">좋아요 ${num(tl.up)} · 애매해요 ${num(tl.meh)} · 아니요 ${num(tl.down)} · ${ago(a.decidedAt)} 결정</p>
+<span class="badge${no ? ' no' : rule ? ' rule' : ''}">${rule ? '모임장이 올림' : no ? '안 하기로 함' : '하기로 함'}</span><h3>${esc(a.title)}</h3>
+<p class="meta">${rule ? `${dotDate(a.decidedAt)} 정함` : `좋아요 ${num(tl.up)} · 애매해요 ${num(tl.meh)} · 아니요 ${num(tl.down)} · ${ago(a.decidedAt)} 결정`}</p>
+${body ? `<div class="rbody${long && !open ? ' clip' : ''}">${esc(body)}</div>${long ? `<button class="link" data-act="body" data-id="${aid}" aria-expanded="${open}">${open ? '접기' : '전체 보기'}</button>` : ''}` : ''}
 <ul class="quests">${mine.map(q => `<li class="${q.done ? 'done' : ''}"><label><input type="checkbox" data-act="quest" data-id="${esc(q.id)}" ${q.done ? 'checked' : ''} ${act ? '' : 'disabled'}><span>${esc(q.text)}</span></label>${q.done ? `<small>${esc(nick(q.doneBy))} 완료</small>` : ''}${act ? `<button class="x" data-act="qdel" data-id="${esc(q.id)}" aria-label="할 일 지우기">×</button>` : ''}</li>`).join('')}</ul>
 ${act ? `<form class="mini" data-form="quest" data-id="${aid}"><input id="qa-${aid}" data-draft maxlength="80" placeholder="할 일 붙이기 · 예: 교재 주문하기" aria-label="할 일" value="${esc(drafts['qa-' + a.id] || '')}"><button>붙이기</button></form>
-<div class="c-foot"><button class="link" data-act="reopen" data-id="${aid}">다시 열기</button>${mayDel(a.by) ? `<button class="link danger" data-act="del" data-id="${aid}">${armed === a.id ? '정말 지울까요?' : '지우기'}</button>` : ''}</div>` : ''}
+<div class="c-foot">${rule ? (owner ? `<button class="link" data-act="dcedit" data-id="${aid}">고치기</button>` : '') : `<button class="link" data-act="reopen" data-id="${aid}">다시 열기</button>`}${mayDel(a.by) ? `<button class="link danger" data-act="del" data-id="${aid}">${armed === a.id ? '정말 지울까요?' : '지우기'}</button>` : ''}</div>` : ''}
 </article>`;
   }).join('') : '<div class="blank">투표로 정해진 일이 여기에 카드로 쌓여요. 카드에 할 일을 붙이고 끝내면 모닥불이 커져요.</div>');
 }
@@ -1103,6 +1156,7 @@ function sysHTML(m) {
   else if (m.ev === 'sub') line = `${who}님이 제출했어요 · “${t}”`;
   else if (m.ev === 'order') { const o = Array.isArray(m.o) ? m.o.filter(u => typeof u === 'string').slice(0, 30) : []; line = `${who}님이 발표 순서를 뽑았어요 · “${t}”` + (o.length ? `<span class="ordl">${o.map((u, i) => `${i + 1}. ${esc(nick(u))}`).join(' · ')}</span>` : ''); }
   else if (m.ev === 'file') line = `${who}님이 자료를 올렸어요 · “${t}”`;
+  else if (m.ev === 'rule') line = `${who}님이 정한 것을 올렸어요 · “${t}”`;
   else if (m.ev === 'room') { const ok = G.rooms[ref], r = roomOf(ref); line = `${who}님이 새 방을 만들었어요 · ${ok ? r.emoji + ' ' + esc(r.name) : '“' + t + '”'}`; if (ok && ref !== rid) btn = `<button data-act="goroom" data-id="${esc(ref)}">가기</button>`; }
   else if (m.ev === 'meet') { line = `🎥 ${who}님이 화상 회의에 들어갔어요`; const u = meetUrl(); if (u && !locked && m.uid !== pid) btn = `<a href="${esc(u)}" target="_blank" rel="noopener" data-act="meetgo">같이 들어가기</a>`; }
   const tb = EVTAB[m.ev];
@@ -1260,7 +1314,7 @@ function armOr(tag, fn) {
 }
 
 // sheets
-const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
+const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#dcSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
 function openSheet(s, f) { $(s).hidden = false; setTimeout(() => { const el = $(f); if (el) el.focus(); }, 50); }
 function anySheet() { return SHEETS.some(s => !$(s).hidden); }
 function closeSheets() { if (busy) return; SHEETS.forEach(s => { $(s).hidden = true; }); if (gstate === 'knock') $('#joinSheet').hidden = false; }
@@ -1577,7 +1631,7 @@ document.addEventListener('click', e => {
   else if (a === 'vote') vote(id, b.dataset.v);
   else if (a === 'chip') comment(id, b.dataset.t);
   else if (a === 'decide') decide(id);
-  else if (a === 'reopen') w(() => D(P('agendas') + '/' + id).update({state: 'open'}));
+  else if (a === 'reopen') { if (!(R.agendas[id] && R.agendas[id].kind === 'rule')) w(() => D(P('agendas') + '/' + id).update({state: 'open'})); }
   else if (a === 'quest') { const q = R.quests[id]; if (q) w(() => D(P('quests') + '/' + id).update({done: !q.done, doneBy: pid, doneAt: Date.now()})); }
   else if (a === 'qdel') w(() => D(P('quests') + '/' + id).delete());
   else if (a === 'del') armOr(id, () => delAgenda(id));
@@ -1588,6 +1642,9 @@ document.addEventListener('click', e => {
   else if (a === 'newroom') openRoomSheet(null);
   else if (a === 'roomedit') openRoomSheet(rid);
   else if (a === 'meetgo') meetGo();
+  else if (a === 'dcnew') openDc(null);
+  else if (a === 'dcedit') openDc(id);
+  else if (a === 'body') { openBody.has(id) ? openBody.delete(id) : openBody.add(id); render(); }
   else if (a === 'meetout') { if (canAct()) w(() => D(P('meet') + '/p~' + pid).delete()); }
   else if (a === 'meetedit') { if (!meetEditor()) return; $('#mtUrl').value = meetCustom(); openSheet('#mtSheet', '#mtUrl'); }
   else if (a === 'rearch' || a === 'unarch') {
@@ -1614,6 +1671,7 @@ function doSubmit(f) {
   else if (f.id === 'panForm') { const n = $('#panName').value.trim().slice(0, 24); if (!n) { $('#panName').focus(); return; } w(() => PANFB.patch('groups/' + gid, {name: n}), '모임 이름을 바꿨어요').then(ok => { if (ok) { $('#panSheet').hidden = true; remember(gid, n); } }); }
   else if (f.id === 'mkForm') mkSave();
   else if (f.id === 'mtForm') saveMeet();
+  else if (f.id === 'dcForm') saveDc();
   else if (f.id === 'opForm') opAdd();
   else if (f.id === 'reForm') saveRoom();
   else if (f.id === 'rdForm') saveRound();

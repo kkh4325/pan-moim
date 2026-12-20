@@ -119,6 +119,29 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
     console.log('meet: left + reset to jitsi ok');
   });
 
+  // 4-2. 모임장이 정한 것 직접 올리기 (예전 회칙)
+  await step('rule', async () => {
+    if (await B.isVisible('#dcAdd')) throw new Error('member should not see direct post');
+    await A.click('#dcAdd');
+    await A.fill('#dcTitle', '2020년 모임 운영 회칙');
+    await A.fill('#dcDate', '2019-12-21');
+    const body = ['1. 모임', '  A. 목적', '    i. 정기모임으로 자주 만나기', '  B. 날짜', '    i. 연 3회 (4·8·12월 둘째 주 토요일)', '', '', '', '2. 회비', '  A. 월 2만 원', '  B. 매월 1일까지', '  C. 경조사 20만 원', '  D. 미납 시 3만 원'].join('\n');
+    await A.fill('#dcBody', body);
+    await A.click('#dcSave');
+    await B.waitForFunction(() => document.querySelector('#decided').textContent.includes('2020년 모임 운영 회칙'), null, { timeout: 10000 });
+    const card = await B.evaluate(() => { const c = [...document.querySelectorAll('#decided .card')].find(x => x.textContent.includes('2020년 모임 운영 회칙')); return { meta: c.querySelector('.meta').textContent, badge: c.querySelector('.badge').textContent, clip: c.querySelector('.rbody').classList.contains('clip'), lines: c.querySelector('.rbody').textContent.split('\n').length, reopen: !!c.querySelector('[data-act=reopen]'), edit: !!c.querySelector('[data-act=dcedit]') }; });
+    console.log('B rule card:', JSON.stringify(card));
+    if (!card.meta.includes('2019.12.21') || !card.clip || card.reopen || card.edit || card.lines !== 11) throw new Error('rule card wrong');
+    await B.click('#decided [data-act=body]');
+    await B.waitForFunction(() => !document.querySelector('#decided .rbody').classList.contains('clip'), null, { timeout: 5000 });
+    await B.screenshot({ path: OUT + '7d-rule-mob.png', fullPage: true });
+    await A.click('#decided [data-act=dcedit]'); await A.fill('#dcTitle', '2020년 모임 회칙 (고침)'); await A.click('#dcSave');
+    await B.waitForFunction(() => document.querySelector('#decided').textContent.includes('2020년 모임 회칙 (고침)'), null, { timeout: 10000 });
+    await A.$eval('#decided', el => el.scrollIntoView({ block: 'start' }));
+    await A.screenshot({ path: OUT + '7e-rule-desk.png' });
+    console.log('rule: posted, expanded, edited');
+  });
+
   // 5. 구글 연결한 사람만 들어오는 방
   await step('room', async () => {
     await A.click('[data-act=newroom]'); await A.fill('#reName', '운영진 회의');
