@@ -172,6 +172,11 @@ button.dc{cursor:pointer}button.dc:hover{border-color:var(--co)}
 .dc.na{border-color:transparent;background:transparent;opacity:.5}
 .dwarn{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#B3261E;border-radius:999px;padding:1px 7px;margin-inline-start:4px;vertical-align:1px}
 .dleg{font-size:12px;color:var(--sub);margin:8px 0 18px}
+.dgrid .mh{border:0;background:none;font:inherit;color:inherit;padding:0 4px;min-height:32px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.dgrid .mh:hover{color:var(--co)}
+.dbh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
+.dbh .field{margin:0}
+.dbsum{font-weight:700;margin:12px 0 0}
 .dlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .dlist li{border-bottom:1px solid var(--line)}
 .drow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 4px;width:100%;min-height:44px;border:0;background:none;text-align:start;font:inherit;color:inherit}
@@ -525,6 +530,22 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
     <label class="field" for="dxAmt">금액 (원)</label>
     <input type="number" id="dxAmt" min="0" step="1000" inputmode="numeric">
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button type="button" class="ghostb" data-act="dxdel" id="dxDel">지우기</button><button class="primary">저장</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="dbSheet" hidden>
+  <form class="panel" id="dbForm" autocomplete="off" novalidate>
+    <h2>한꺼번에 체크</h2>
+    <p>모두 '냄'으로 골라 뒀어요. 통장을 보면서 안 낸 사람만 눌러서 빼고 적으세요. 이미 적힌 칸은 그대로 둬요.</p>
+    <label class="field" for="dbM">어느 달</label>
+    <select id="dbM"></select>
+    <label class="field" for="dbAmt">한 사람당 금액 (원)</label>
+    <input type="number" id="dbAmt" min="0" step="1000" inputmode="numeric">
+    <div class="dbh"><span class="field">낸 사람</span><button type="button" class="link sm" data-act="dball" id="dbAll">모두 빼기</button></div>
+    <div class="pickm" id="dbWho"></div>
+    <p class="hint" id="dbDone"></p>
+    <p class="dbsum" id="dbSum" aria-live="polite"></p>
+    <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary" id="dbGo">적기</button></div>
   </form>
 </div>
 
@@ -1064,7 +1085,8 @@ const okYM = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const won = n => Math.round(num(n)).toLocaleString('ko-KR') + '원';
 const man = n => { n = num(n); return n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '만' : n.toLocaleString('ko-KR'); };
 let duYear = null, duCell = null, dxId = null, duScroll = '';
-const dsAdm = new Set();
+const dsAdm = new Set(), dbSel = new Set();
+let dbM = null;
 const dcfg = () => { const c = G.dues.cfg; return c && typeof c === 'object' && okYM(c.from) ? c : null; };
 const duesOn = () => rid === 'main' && member() && (!!dcfg() || owner);
 const duAdmin = () => canAct() && !!dcfg() && (owner || (Array.isArray(dcfg().admins) && dcfg().admins.includes(pid)));
@@ -1133,13 +1155,14 @@ function renderDues() {
 <div class="${late.length ? 'warn' : ''}"><small>${warn}달 이상 연속 미납</small><b>${late.length}명</b></div>
 <div><small>월 회비</small><b>${esc(won(fee))}</b></div>
 </div>
-<div class="dtop"><button class="nav" data-act="duyear" data-v="-1" ${duYear <= fy ? 'disabled' : ''} aria-label="이전 해">◀</button><b>${duYear}</b><button class="nav" data-act="duyear" data-v="1" ${duYear >= cy + 1 ? 'disabled' : ''} aria-label="다음 해">▶</button><span class="sp"></span>${owner && canAct() ? '<button class="link" data-act="dset">장부 설정</button>' : ''}</div>
-<div class="scroll"><table class="dgrid"><thead><tr><th class="nm" scope="col">이름</th>${months.map(ym => `<th scope="col" data-ym="${ym}">${+ym.slice(5)}월</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="13" class="hint">멤버가 아직 없어요.</td></tr>`}</tbody></table></div>
-<p class="dleg">✓ 냄 · 선납 · – 해당 없음 · 빨간 칸 안 냄 · 점선 이번 달${adm ? ' · 빈칸을 누르면 바로 냄으로 적히고, 적힌 칸을 누르면 고칠 수 있어요' : ''}${admins.length ? ' · 총무: ' + admins.join(', ') : ''}</p>
+<div class="dtop"><button class="nav" data-act="duyear" data-v="-1" ${duYear <= fy ? 'disabled' : ''} aria-label="이전 해">◀</button><b>${duYear}</b><button class="nav" data-act="duyear" data-v="1" ${duYear >= cy + 1 ? 'disabled' : ''} aria-label="다음 해">▶</button><span class="sp"></span>${adm ? '<button class="link" data-act="dubulk">한꺼번에 체크</button>' : ''}${owner && canAct() ? '<button class="link" data-act="dset">장부 설정</button>' : ''}</div>
+<div class="scroll"><table class="dgrid"><thead><tr><th class="nm" scope="col">이름</th>${months.map(ym => `<th scope="col" data-ym="${ym}">${adm && ym >= c.from ? `<button type="button" class="mh" data-act="dubulk" data-m="${ym}" aria-label="${+ym.slice(5)}월 한꺼번에 체크">${+ym.slice(5)}월</button>` : `${+ym.slice(5)}월`}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="13" class="hint">멤버가 아직 없어요.</td></tr>`}</tbody></table></div>
+<p class="dleg">✓ 냄 · 선납 · – 해당 없음 · 빨간 칸 안 냄 · 점선 이번 달${adm ? ' · 빈칸을 누르면 바로 냄으로 적히고, 적힌 칸을 누르면 고칠 수 있어요 · 월 이름을 누르면 그 달을 한꺼번에 체크해요' : ''}${admins.length ? ' · 총무: ' + admins.join(', ') : ''}</p>
 <div class="sec-h"><h2>${duYear}년 들어오고 나간 돈</h2>${adm ? '<button class="link" data-act="dxnew">+ 기록하기</button>' : ''}</div>
 <div class="dsum"><div><small>회비로 들어온 돈</small><b>${esc(won(S.yFees))}</b></div><div><small>그 밖에 들어온 돈</small><b>${esc(won(S.yIns))}</b></div><div><small>나간 돈</small><b>${esc(won(S.yOuts))}</b></div></div>
 ${xs.length ? `<ul class="dlist">${xs.map(xrow).join('')}</ul>` : `<div class="blank">${duYear}년에 따로 적은 돈이 없어요.${adm ? ' 경조사비나 모임 경비를 적어 두세요.' : ''}</div>`}`);
   box.dataset.y = duYear;
+  if (!$('#dbSheet').hidden) paintDb();
   const nsc = box.querySelector('.scroll');
   if (nsc && nsc !== old && keep) nsc.scrollLeft = keep;
   // 휴대폰에서도 이번 달이 보이게, 해마다 한 번만 가로로 옮겨요
@@ -1177,6 +1200,52 @@ function duMark(kind) {
   const {u, ym} = duCell;
   const op = kind === 'skip' ? duWrite(u, ym, {amt: 0, skip: true, at: Date.now(), by: pid}) : {op: 'update', path: 'groups/' + gid + '/dues/m-' + ym, data: {['paid.' + u]: PANFB.delField()}};
   w(() => PANFB.batch([op]), kind === 'skip' ? '해당 없음으로 적었어요' : '기록을 지웠어요').then(ok => { if (ok) closeSheets(); });
+}
+// 한꺼번에 체크: 그 달에 아직 안 적힌 사람을 모두 골라 두고, 안 낸 사람만 빼서 한 번에 적어요
+function openDb(ym) {
+  if (!duAdmin()) return;
+  const c = dcfg(), now = YM(new Date()), end = now >= c.from ? ymAdd(now, 1) : c.from;
+  const ms = []; for (let m = end; m >= c.from && ms.length < 36; m = ymAdd(m, -1)) ms.push(m);
+  setHTML($('#dbM'), ms.map(m => `<option value="${m}">${m.slice(0, 4)}년 ${+m.slice(5)}월</option>`).join(''));
+  const pick = okYM(ym) && ms.includes(ym) ? ym : ms.includes(now) ? now : ms[ms.length - 1];
+  $('#dbM').value = pick;
+  $('#dbAmt').value = duFee() || '';
+  dbPrep(pick);
+  openSheet('#dbSheet', '#dbM');
+}
+function dbPrep(ym) {
+  dbM = ym; dbSel.clear();
+  people().forEach(m => { if (!duRec(m.id, ym)) dbSel.add(m.id); });
+  paintDb();
+}
+function paintDb() {
+  if (!dbM) return;
+  const M = people(), free = M.filter(m => !duRec(m.id, dbM)), done = M.filter(m => duRec(m.id, dbM));
+  [...dbSel].forEach(u => { if (!free.some(m => m.id === u)) dbSel.delete(u); });
+  setHTML($('#dbWho'), free.length ? free.map(m => `<button type="button" data-act="dbwho" data-id="${esc(m.id)}" aria-pressed="${dbSel.has(m.id)}">${av(m, 32, false)}${esc(nick(m.id))}</button>`).join('') : '<p class="hint">이 달은 모두 적혀 있어요.</p>');
+  const st = r => r.skip ? '해당 없음' : r.pre ? '선납' : '냄';
+  $('#dbDone').textContent = done.length ? `이미 적힌 ${done.length}명: ${done.map(m => nick(m.id) + '(' + st(duRec(m.id, dbM)) + ')').join(', ')}` : '';
+  $('#dbAll').hidden = !free.length;
+  $('#dbAll').textContent = free.length && dbSel.size === free.length ? '모두 빼기' : '모두 고르기';
+  paintDbSum();
+}
+function paintDbSum() {
+  if (!dbM) return;
+  const n = dbSel.size, amt = Math.max(0, Math.round(num($('#dbAmt').value)));
+  $('#dbSum').textContent = n ? `${+dbM.slice(5)}월 · ${n}명 × ${won(amt)} = ${won(n * amt)}` : '고른 사람이 없어요';
+  $('#dbGo').textContent = n ? `${n}명 냄으로 적기` : '적기';
+  $('#dbGo').disabled = !n;
+}
+function saveDb() {
+  if (!duAdmin() || !dbM) return;
+  const ym = dbM, amt = Math.max(0, Math.round(num($('#dbAmt').value)));
+  if (!(amt > 0)) { toast('금액을 넣어 주세요'); $('#dbAmt').focus(); return; }
+  // 그사이 누가 적어 둔 칸은 덮어쓰지 않아요
+  const us = [...dbSel].filter(u => G.members[u] && !duRec(u, ym));
+  if (!us.length) { toast('적을 사람이 없어요'); return; }
+  const rec = {amt, at: Date.now(), by: pid}, path = 'groups/' + gid + '/dues/m-' + ym;
+  const op = G.dues['m-' + ym] ? {op: 'update', path, data: Object.fromEntries(us.map(u => ['paid.' + u, rec]))} : {op: 'set', path, data: {paid: Object.fromEntries(us.map(u => [u, rec]))}, merge: true};
+  w(() => PANFB.batch([op]), `${+ym.slice(5)}월 회비 ${us.length}명 적었어요`).then(ok => { if (ok) { closeSheets(); duYear = +ym.slice(0, 4); render(); } });
 }
 function openDx(id) {
   if (!duAdmin()) return;
@@ -1573,7 +1642,7 @@ function armOr(tag, fn) {
 }
 
 // sheets
-const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#dcSheet', '#duSheet', '#dxSheet', '#dsSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
+const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#dcSheet', '#duSheet', '#dbSheet', '#dxSheet', '#dsSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
 function openSheet(s, f) { $(s).hidden = false; setTimeout(() => { const el = $(f); if (el) el.focus(); }, 50); }
 function anySheet() { return SHEETS.some(s => !$(s).hidden); }
 function closeSheets() { if (busy) return; SHEETS.forEach(s => { $(s).hidden = true; }); if (gstate === 'knock') $('#joinSheet').hidden = false; }
@@ -1906,6 +1975,9 @@ document.addEventListener('click', e => {
   else if (a === 'dsadm') { dsAdm.has(id) ? dsAdm.delete(id) : dsAdm.add(id); paintDs(); }
   else if (a === 'duyear') { duYear = (duYear || new Date().getFullYear()) + (+b.dataset.v || 0); render(); }
   else if (a === 'ducell') duTap(id, b.dataset.m);
+  else if (a === 'dubulk') openDb(b.dataset.m);
+  else if (a === 'dbwho') { dbSel.has(id) ? dbSel.delete(id) : dbSel.add(id); paintDb(); }
+  else if (a === 'dball') { const free = people().filter(m => !duRec(m.id, dbM)); if (dbSel.size === free.length) dbSel.clear(); else free.forEach(m => dbSel.add(m.id)); paintDb(); }
   else if (a === 'duskip') duMark('skip');
   else if (a === 'duclear') duMark('clear');
   else if (a === 'dxnew') openDx(null);
@@ -1941,6 +2013,7 @@ function doSubmit(f) {
   else if (f.id === 'mtForm') saveMeet();
   else if (f.id === 'dcForm') saveDc();
   else if (f.id === 'duForm') saveDu();
+  else if (f.id === 'dbForm') saveDb();
   else if (f.id === 'dxForm') saveDx();
   else if (f.id === 'dsForm') saveDs();
   else if (f.id === 'opForm') opAdd();
@@ -1979,6 +2052,8 @@ $('#flFile').addEventListener('change', e => {
   paintFl();
 });
 $('#adPw').addEventListener('input', () => { $('#adPw').dataset.dirty = '1'; });
+$('#dbM').addEventListener('change', () => dbPrep($('#dbM').value));
+$('#dbAmt').addEventListener('input', paintDbSum);
 $('#chatList').addEventListener('scroll', () => { if (nearBottom($('#chatList'))) markSeen(); }, {passive: true});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { markSeen(); renderBadge(); } });
 setInterval(() => { if (!composing && document.visibilityState === 'visible') schedule(); }, 60000);
