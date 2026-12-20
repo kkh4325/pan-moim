@@ -126,6 +126,21 @@ await t('ok mode cannot self approve', assertFails(knock(anon('a6'), 'a6', null,
 await t('bad mode rejected', assertFails(updateDoc(doc(boss, 'groups/g1'), { mode: 'open' })));
 await t('owner cannot hand group away', assertFails(updateDoc(doc(boss, 'groups/g1'), { owner: 'a1' })));
 
+// 회비 장부: 멤버는 보기만, 모임장과 총무만 적어요
+await t('member cannot start ledger', assertFails(setDoc(doc(a1, 'groups/g1/dues/cfg'), { fee: 20000, from: '2025-01', admins: ['a1'] })));
+await t('owner starts ledger with treasurer a1', assertSucceeds(setDoc(doc(boss, 'groups/g1/dues/cfg'), { fee: 20000, from: '2025-01', base: 0, warn: 3, admins: ['a1'], by: 'boss', at: 1 })));
+await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'groups/g1/members/m5'), { nick: '오총', color: '#fff', acc: 0, status: 'talk', joined: 1, ok: true }); });
+const m5 = anon('m5');
+await t('member reads ledger', assertSucceeds(getDoc(doc(m5, 'groups/g1/dues/cfg'))));
+await t('outsider cannot read ledger', assertFails(getDoc(doc(anon('zz'), 'groups/g1/dues/cfg'))));
+await t('treasurer marks paid', assertSucceeds(setDoc(doc(a1, 'groups/g1/dues/m-2025-01'), { paid: { a2: { amt: 20000, at: 1, by: 'a1' } } })));
+await t('treasurer records expense', assertSucceeds(setDoc(doc(a1, 'groups/g1/dues/x-1'), { kind: 'out', amt: 200000, what: '경조사', date: '2025-03-02', by: 'a1', at: 1 })));
+await t('plain member cannot mark paid', assertFails(updateDoc(doc(m5, 'groups/g1/dues/m-2025-01'), { 'paid.m5': { amt: 999999, at: 1, by: 'm5' } })));
+await t('plain member cannot add record', assertFails(setDoc(doc(m5, 'groups/g1/dues/x-2'), { kind: 'in', amt: 1, what: 'x', date: '2025-01-01', by: 'm5', at: 1 })));
+await t('treasurer cannot change settings', assertFails(updateDoc(doc(a1, 'groups/g1/dues/cfg'), { admins: ['a1', 'm5'] })));
+await t('same member can post agenda', assertSucceeds(setDoc(doc(m5, 'groups/g1/agendas/m5a'), { title: 'x', by: 'm5', at: 1, state: 'open' })));
+await t('ledger not in generic path', assertFails(setDoc(doc(m5, 'groups/g1/dues/m-2025-02'), { paid: {} })));
+
 // 모임 지우기: 모임장만, 닫는 중엔 아무도 새로 못 들어와요
 await t('member cannot close group', assertFails(updateDoc(doc(a1, 'groups/g1'), { closing: true })));
 await t('member cannot delete group', assertFails(deleteDoc(doc(a1, 'groups/g1'))));

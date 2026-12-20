@@ -137,10 +137,21 @@ service cloud.firestore {
         }
       }
 
+      // 회비 장부: 멤버는 보기만, 적는 건 모임장과 총무만. 총무를 정하는 설정(cfg)은 모임장만.
+      match /dues/{d} {
+        function treasurer() {
+          let c = /databases/$(database)/documents/groups/$(g)/dues/cfg;
+          return exists(c) && uid() in get(c).data.get('admins', []);
+        }
+        allow read: if isMember(g);
+        allow create: if isMember(g) && open() && (isOwner(g) || (d != 'cfg' && treasurer()));
+        allow update, delete: if isMember(g) && (isOwner(g) || (d != 'cfg' && treasurer()));
+      }
+
       // 전체 방의 의제·투표·수다방·제출함·자료 등
       match /{col}/{d} {
-        allow read, update, delete: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']);
-        allow create: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms']) && open();
+        allow read, update, delete: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues']);
+        allow create: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues']) && open();
       }
     }
   }

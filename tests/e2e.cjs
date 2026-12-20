@@ -142,6 +142,41 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
     console.log('rule: posted, expanded, edited');
   });
 
+  // 4-3. 회비 장부 (전체 방): 모임장이 시작, 총무 지정, 멤버는 보기만
+  await step('dues', async () => {
+    const ym = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const t = new Date(), now = ym(t), from = ym(new Date(t.getFullYear(), t.getMonth() - 3, 1)), prev = ym(new Date(t.getFullYear(), t.getMonth() - 1, 1));
+    const bal = p => txt(p, '#dues .bal b');
+    await A.click('#tb-dues'); await A.waitForSelector('#dues [data-act=dset]', { timeout: 10000 });
+    await A.click('#dues [data-act=dset]');
+    await A.fill('#dsFee', '20000'); await A.selectOption('#dsY', from.slice(0, 4)); await A.selectOption('#dsM', from.slice(5)); await A.fill('#dsBase', '100000');
+    await A.click('#dsForm button.primary');
+    await A.waitForSelector('#dues .dgrid', { timeout: 10000 });
+    await B.click('#tb-dues'); await B.waitForSelector('#dues .dgrid', { timeout: 10000 });
+    if (await B.$('#dues button[data-act=ducell]')) throw new Error('member should not edit ledger');
+    console.log('B before:', await bal(B), '| warn tags', await B.$$eval('.dwarn', e => e.map(x => x.textContent)));
+    const cellA = (who, m) => `#dues tr:has(th.nm:has-text("${who}")) button[data-m="${m}"]`;
+    await A.click(cellA('민지', now));
+    await B.waitForFunction(() => document.querySelector('#dues .bal b').textContent === '120,000원', null, { timeout: 10000 });
+    await A.click(cellA('모임장', from));
+    await A.waitForSelector(cellA('모임장', from) + '.paid', { timeout: 10000 });
+    await A.click(cellA('모임장', from)); await A.waitForSelector('#duSheet:not([hidden])');
+    await A.fill('#duAmt', '250000'); await A.selectOption('#duN', '12'); await A.click('#duForm button.primary');
+    await B.waitForFunction(() => document.querySelector('#dues .bal b').textContent === '370,000원', null, { timeout: 10000 });
+    const pre = await B.$$eval('#dues tr', rs => { const r = rs.find(x => x.textContent.includes('모임장')); return r ? r.querySelectorAll('.pre').length : -1; });
+    await A.click('#dues [data-act=dxnew]'); await A.selectOption('#dxKind', 'out'); await A.fill('#dxWhat', '경조사 · 시험'); await A.fill('#dxAmt', '200000'); await A.click('#dxForm button.primary');
+    await B.waitForFunction(() => document.querySelector('#dues .bal b').textContent === '170,000원', null, { timeout: 10000 });
+    console.log('B after: balance', await bal(B), '| prepaid cells shown', pre, '| record', await txt(B, '#dues .dlist'));
+    await A.click('#dues [data-act=dset]'); await A.click('#dsAdm button:has-text("민지")'); await A.click('#dsForm button.primary');
+    await B.waitForSelector('#dues button[data-act=ducell]', { timeout: 10000 });
+    await B.click(`#dues tr:has(th.nm:has-text("민지")) button[data-m="${prev}"]`);
+    await B.waitForFunction(() => document.querySelector('#dues .bal b').textContent === '190,000원', null, { timeout: 10000 });
+    console.log('treasurer B can write: balance', await bal(B), '| B warn gone', !(await B.locator('#dues tr', { hasText: '민지' }).locator('th').textContent()).includes('미납'));
+    await A.screenshot({ path: OUT + '7f-dues-desk.png' });
+    await B.screenshot({ path: OUT + '7g-dues-mob.png', fullPage: true });
+    await A.click('#tb-decide'); await B.click('#tb-decide');
+  });
+
   // 5. 구글 연결한 사람만 들어오는 방
   await step('room', async () => {
     await A.click('[data-act=newroom]'); await A.fill('#reName', '운영진 회의');

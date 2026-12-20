@@ -140,6 +140,45 @@ h3{font-size:18px;font-weight:700;line-height:1.35;margin:0;overflow-wrap:anywhe
 .dec.no{border-inline-start-color:var(--meh)}
 .badge{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;margin-bottom:6px;background:var(--cot);color:var(--co)}
 .badge.no{background:var(--bg);color:var(--sub)}
+.sheet input[type=number],.sheet select{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;min-height:48px;font-size:16px}
+.sheet .inv select{flex:1}
+.scroll{overflow-x:auto}
+.dsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin-bottom:16px}
+.dsum div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.dsum small{display:block;color:var(--sub);font-size:13px}
+.dsum b{font:700 22px/1.25 'Space Grotesk','Noto Sans KR',sans-serif}
+.dsum .bal{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dsum .bal small{color:inherit;opacity:.75}
+.dsum .bal b{font-size:28px}
+.dsum .warn b{color:#B3261E}
+.dtop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 8px}
+.dtop b{font:700 18px 'Space Grotesk',sans-serif;min-width:58px;text-align:center}
+.dtop .nav{border:1px solid var(--line);background:var(--card);border-radius:10px;min-width:44px;min-height:40px;font-weight:700}
+.dtop .nav:disabled{opacity:.35}
+.dtop .sp{flex:1}
+.dgrid{border-collapse:separate;border-spacing:3px;font-size:13px;margin:0 -3px}
+.dgrid th{font-weight:700;color:var(--sub);padding:2px 2px 4px;white-space:nowrap;text-align:center}
+.dgrid th.nm{text-align:start;padding-inline-end:10px;color:var(--ink);font-size:14px;min-width:92px;position:sticky;left:0;z-index:1;background:var(--bg)}
+.dgrid td{padding:0}
+.dc{width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-weight:700;font-size:12px;line-height:1.05;color:var(--sub);padding:0}
+button.dc{cursor:pointer}button.dc:hover{border-color:var(--co)}
+.dc.paid{background:var(--cot);border-color:transparent;color:var(--co);font-size:15px}
+.dc.paid small{display:block;font-size:10px}
+.dc.pre{background:var(--cot);border:1px dashed var(--co);color:var(--co);font-size:11px}
+.dc.skip{background:var(--bg);border-color:transparent}
+.dc.late{background:var(--emt);border-color:transparent;color:var(--emd)}
+.dc.now{border:2px dashed var(--em)}
+.dc.fut{border-style:dashed;background:transparent}
+.dc.na{border-color:transparent;background:transparent;opacity:.5}
+.dwarn{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#B3261E;border-radius:999px;padding:1px 7px;margin-inline-start:4px;vertical-align:1px}
+.dleg{font-size:12px;color:var(--sub);margin:8px 0 18px}
+.dlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.dlist li{border-bottom:1px solid var(--line)}
+.drow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 4px;width:100%;min-height:44px;border:0;background:none;text-align:start;font:inherit;color:inherit}
+button.drow{cursor:pointer;border-radius:8px}button.drow:hover{background:var(--card)}button.drow:focus-visible{outline:3px solid var(--co);outline-offset:-3px}
+.dlist .dt{color:var(--sub);font-size:13px;font-family:'Space Grotesk',sans-serif}
+.dlist .am{font:700 15px 'Space Grotesk','Noto Sans KR',sans-serif;white-space:nowrap}
+.dlist .am.in{color:var(--co)}.dlist .am.out{color:var(--emd)}
 .badge.rule{background:var(--emt);color:var(--emd)}
 .rbody{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;background:var(--bg);border-radius:12px;padding:12px 14px;margin:10px 0 4px}
 .rbody.clip{max-height:11em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent)}
@@ -414,6 +453,11 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
     <div class="tbar" id="flBar"></div>
     <div class="files" id="files"></div>
   </div>
+
+  <div id="tab-dues" role="tabpanel" aria-labelledby="tb-dues" hidden>
+    <div class="sec-h"><h2>회비 장부</h2><p class="hint" id="duHint">모두 볼 수 있고, 모임장과 총무만 적어요</p></div>
+    <div id="dues"></div>
+  </div>
 </main>
 
 <aside class="chat" id="chat" aria-label="수다방" hidden>
@@ -452,6 +496,52 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
     <h2>모임 이름</h2>
     <p>맨 위에 보이는 모임 이름이에요. 모두에게 똑같이 바뀌어요.</p>
     <input type="text" id="panName" maxlength="24" placeholder="예: 토요 데이터 스터디" aria-label="모임 이름">
+    <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary">저장</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="duSheet" hidden>
+  <form class="panel" id="duForm" autocomplete="off" novalidate>
+    <h2 id="duH">회비 기록</h2>
+    <p id="duNow" class="hint"></p>
+    <label class="field" for="duAmt">낸 금액 (원)</label>
+    <input type="number" id="duAmt" min="0" step="1000" inputmode="numeric">
+    <label class="field" for="duN">몇 달 치</label>
+    <select id="duN"><option value="1">1달</option><option value="2">2달</option><option value="3">3달</option><option value="6">6달</option><option value="12">12달 (1년 선납)</option></select>
+    <p class="hint" style="margin-top:6px">여러 달 치를 한 번에 내면 이 달에 금액이 적히고, 다음 달들은 '선납'으로 표시돼요.</p>
+    <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button type="button" class="ghostb" data-act="duskip">해당 없음</button><button type="button" class="ghostb" data-act="duclear" id="duClear">기록 지우기</button><button class="primary">저장</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="dxSheet" hidden>
+  <form class="panel" id="dxForm" autocomplete="off" novalidate>
+    <h2 id="dxH">들어오고 나간 돈 기록</h2>
+    <label class="field" for="dxKind">종류</label>
+    <select id="dxKind"><option value="out">나간 돈 (경조사, 모임 경비 등)</option><option value="in">들어온 돈 (벌금, 후원 등)</option></select>
+    <label class="field" for="dxDate">날짜</label>
+    <input type="date" id="dxDate">
+    <label class="field" for="dxWhat">내용</label>
+    <input type="text" id="dxWhat" maxlength="40" placeholder="예: 경조사 · 민지 결혼">
+    <label class="field" for="dxAmt">금액 (원)</label>
+    <input type="number" id="dxAmt" min="0" step="1000" inputmode="numeric">
+    <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button type="button" class="ghostb" data-act="dxdel" id="dxDel">지우기</button><button class="primary">저장</button></div>
+  </form>
+</div>
+
+<div class="sheet" id="dsSheet" hidden>
+  <form class="panel" id="dsForm" autocomplete="off" novalidate>
+    <h2>회비 장부 설정</h2>
+    <p>모임장만 바꿀 수 있어요.</p>
+    <label class="field" for="dsFee">월 회비 (원)</label>
+    <input type="number" id="dsFee" min="0" step="1000" inputmode="numeric">
+    <span class="field">장부 시작 달</span>
+    <div class="inv"><select id="dsY" aria-label="시작 연도"></select><select id="dsM" aria-label="시작 월"></select></div>
+    <label class="field" for="dsBase">시작할 때 잔액 (이월금, 원)</label>
+    <input type="number" id="dsBase" step="1000" inputmode="numeric">
+    <label class="field" for="dsW">연속 미납 경고</label>
+    <select id="dsW"><option value="2">2달부터</option><option value="3">3달부터</option><option value="4">4달부터</option><option value="6">6달부터</option></select>
+    <span class="field">총무 (장부를 같이 적는 사람)</span>
+    <div class="pickm" id="dsAdm"></div>
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary">저장</button></div>
   </form>
 </div>
@@ -604,13 +694,13 @@ const KINDS = {
   free: {l: '수다·친목', e: '☕', tab: 'decide', d: '수다방에서 편하게 이야기해요'},
 };
 const EMOJI = ['🗳️','📚','📁','☕','🔥','🎤','🎮','🌱','💡','📌','🍀','🎨'];
-const TABS = [['decide', '정하기'], ['submit', '제출함'], ['files', '자료']];
+const TABS = [['decide', '정하기'], ['submit', '제출함'], ['files', '자료'], ['dues', '회비']];
 const ROOMCOLS = ['agendas', 'votes', 'fires', 'comments', 'quests', 'rounds', 'subs', 'files', 'meet'];
 const EVTAB = {new: 'decide', dec: 'decide', rule: 'decide', round: 'submit', sub: 'submit', order: 'submit', file: 'files'};
-const TABCOL = {decide: 'agendas', submit: 'rounds', files: 'files'};
+const TABCOL = {decide: 'agendas', submit: 'rounds', files: 'files', dues: 'dues'};
 const MAXF = 32 * 1024 * 1024;
 
-const G = {members: {}, rooms: {}, roomlast: {}, meta: null, poke: null};
+const G = {members: {}, rooms: {}, roomlast: {}, dues: {}, meta: null, poke: null};
 const blank = () => ({agendas: {}, votes: {}, fires: {}, comments: {}, quests: {}, chat: {}, rounds: {}, subs: {}, files: {}, meet: {}});
 let R = blank();
 let db = null, assets = null, pid = null, ro = false, owner = false, offline = false, sel = null, armed = null;
@@ -746,7 +836,7 @@ function roomIds() {
   return ['main', ...ids];
 }
 function hasNew(r) { const l = G.roomlast[r]; return !!(l && l.by !== pid && num(l.at) > (+LS.get(seenKey(r)) || 0)); }
-const curTab = () => tab || KINDS[roomOf(rid).kind].tab;
+const curTab = () => tab && (tab !== 'dues' || duesOn()) ? tab : KINDS[roomOf(rid).kind].tab;
 
 // 모임 관리 (모임장)
 const MODES = {pwok: {l: '비밀번호 + 모임장 승인', d: '비밀번호를 넣고 신청하면, 모임장이 확인한 뒤 들어와요 (추천)'}, pw: {l: '비밀번호만', d: '비밀번호를 아는 사람은 바로 들어와요'}, ok: {l: '모임장 승인만', d: '비밀번호 없이 신청하고, 모임장이 확인한 뒤 들어와요'}};
@@ -947,7 +1037,7 @@ function renderHead() {
   const cSub = me ? Object.entries(R.rounds).filter(([id, x]) => x && !R.subs[key(id, pid)] && !(num(x.due) && num(x.due) < Date.now())).length : 0;
   const cF = Object.keys(R.files).length;
   const lab = {decide: cDec ? `, 아직 투표 안 한 의제 ${cDec}개` : '', submit: cSub ? `, 아직 안 낸 제출함 ${cSub}개` : '', files: cF ? `, 자료 ${cF}개` : ''};
-  setHTML($('#tabbar'), TABS.map(([k, l]) => { const c = k === 'decide' ? cDec : k === 'submit' ? cSub : cF; return `<button role="tab" id="tb-${k}" aria-controls="tab-${k}" aria-selected="${T === k}" aria-label="${l}${lab[k]}" data-act="tab" data-v="${k}">${l}${c ? `<span class="cnt s${k === 'files' ? ' g' : ''}" aria-hidden="true">${c}</span>` : ''}</button>`; }).join(''));
+  setHTML($('#tabbar'), TABS.filter(([k]) => k !== 'dues' || duesOn()).map(([k, l]) => { const c = k === 'decide' ? cDec : k === 'submit' ? cSub : k === 'files' ? cF : 0; return `<button role="tab" id="tb-${k}" aria-controls="tab-${k}" aria-selected="${T === k}" aria-label="${l}${lab[k] || ''}" data-act="tab" data-v="${k}">${l}${c ? `<span class="cnt s${k === 'files' ? ' g' : ''}" aria-hidden="true">${c}</span>` : ''}</button>`; }).join(''));
 }
 function renderLounge() {
   const d = doneCount(), lv = 1 + Math.floor(d / 3), left = 3 - (d % 3);
@@ -967,11 +1057,180 @@ function renderLounge() {
     ? `<span>${esc(nick(sel))}님은 지금 ${STATUS[okStatus(t.status)]}${an ? ` · 구글 <b class="acc">${esc(an)}</b>` : ''}</span><button data-act="poke" data-id="${esc(sel)}">톡 치기</button>`
     : t && sel === pid ? '<span>내 상태는 왼쪽에서 바꿀 수 있어요</span>' : '<span>아바타를 누르면 톡을 칠 수 있어요</span>');
 }
+// 회비 장부: 모임 전체에 하나 (전체 방의 '회비' 탭). 멤버는 보기만, 모임장과 총무가 적어요.
+const YM = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+const ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number); return YM(new Date(y, m - 1 + n, 1)); };
+const okYM = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const won = n => Math.round(num(n)).toLocaleString('ko-KR') + '원';
+const man = n => { n = num(n); return n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '만' : n.toLocaleString('ko-KR'); };
+let duYear = null, duCell = null, dxId = null, duScroll = '';
+const dsAdm = new Set();
+const dcfg = () => { const c = G.dues.cfg; return c && typeof c === 'object' && okYM(c.from) ? c : null; };
+const duesOn = () => rid === 'main' && member() && (!!dcfg() || owner);
+const duAdmin = () => canAct() && !!dcfg() && (owner || (Array.isArray(dcfg().admins) && dcfg().admins.includes(pid)));
+const duFee = () => Math.max(0, num(dcfg() && dcfg().fee));
+const duPaid = ym => { const d = G.dues['m-' + ym]; return d && d.paid && typeof d.paid === 'object' ? d.paid : {}; };
+const duRec = (u, ym) => { const r = duPaid(ym)[u]; return r && typeof r === 'object' ? r : null; };
+function duStreak(u) {
+  const c = dcfg(); if (!c) return 0;
+  let ym = YM(new Date()), n = 0;
+  while (ym >= c.from && n < 240) { if (duRec(u, ym)) break; n++; ym = ymAdd(ym, -1); }
+  return n;
+}
+function duSums(year) {
+  let fees = 0, ins = 0, outs = 0, yFees = 0, yIns = 0, yOuts = 0;
+  const y = String(year);
+  for (const [k, v] of Object.entries(G.dues)) {
+    if (!v || typeof v !== 'object') continue;
+    if (k.startsWith('m-') && v.paid && typeof v.paid === 'object') {
+      let t = 0; for (const r of Object.values(v.paid)) if (r && typeof r === 'object' && !r.pre && !r.skip) t += Math.max(0, num(r.amt));
+      fees += t; if (k.slice(2, 6) === y) yFees += t;
+    } else if (k.startsWith('x-')) {
+      const a = Math.max(0, num(v.amt)), iny = String(v.date || '').slice(0, 4) === y;
+      if (v.kind === 'in') { ins += a; if (iny) yIns += a; } else { outs += a; if (iny) yOuts += a; }
+    }
+  }
+  return {bal: num(dcfg() && dcfg().base) + fees + ins - outs, yFees, yIns, yOuts};
+}
+function renderDues() {
+  const box = $('#dues'), c = dcfg();
+  if (!loaded.has('dues')) { setHTML(box, '<p class="load">장부를 불러오는 중…</p>'); return; }
+  if (!c) {
+    setHTML(box, owner && canAct()
+      ? '<div class="blank">아직 회비 장부가 없어요. 월 회비와 시작 달을 정하면 멤버별로 달마다 냈는지 체크할 수 있어요.<br><br><button class="primary" data-act="dset">회비 장부 시작하기</button></div>'
+      : '<div class="blank">아직 회비 장부가 없어요.</div>');
+    return;
+  }
+  const now = YM(new Date()), cy = new Date().getFullYear(), fy = +c.from.slice(0, 4);
+  if (duYear == null || duYear < fy || duYear > cy + 1) duYear = Math.min(Math.max(cy, fy), cy + 1);
+  const adm = duAdmin(), fee = duFee(), M = people(), warn = Math.max(2, num(c.warn) || 3);
+  const S = duSums(duYear), paidNow = M.filter(m => duRec(m.id, now)).length;
+  const late = M.filter(m => duStreak(m.id) >= warn);
+  const admins = (Array.isArray(c.admins) ? c.admins : []).filter(u => G.members[u]).map(u => esc(nick(u)));
+  const months = Array.from({length: 12}, (_, i) => duYear + '-' + String(i + 1).padStart(2, '0'));
+  const cell = (m, ym) => {
+    const r = duRec(m.id, ym), mo = +ym.slice(5), nm = esc(nick(m.id));
+    let cls = 'dc', txt = '', lab = '';
+    if (ym < c.from) { cls += ' na'; txt = '·'; lab = '장부 시작 전'; }
+    else if (r && r.skip) { cls += ' skip'; txt = '–'; lab = '해당 없음'; }
+    else if (r && r.pre) { cls += ' pre'; txt = '선납'; lab = '선납'; }
+    else if (r) { cls += ' paid'; txt = '✓' + (num(r.amt) !== fee ? `<small>${esc(man(r.amt))}</small>` : ''); lab = '냄 ' + won(r.amt); }
+    else if (ym < now) { cls += ' late'; lab = '안 냄'; }
+    else if (ym === now) { cls += ' now'; lab = '이번 달 아직'; }
+    else { cls += ' fut'; lab = '아직'; }
+    const al = `${nm} ${mo}월 ${lab}`;
+    return adm && ym >= c.from ? `<td><button class="${cls}" data-act="ducell" data-id="${esc(m.id)}" data-m="${ym}" aria-label="${al}">${txt}</button></td>` : `<td><span class="${cls}" role="img" aria-label="${al}">${txt}</span></td>`;
+  };
+  const rows = M.map(m => { const st = duStreak(m.id); return `<tr><th class="nm" scope="row">${esc(nick(m.id))}${m.id === pid ? ' (나)' : ''}${st >= warn ? `<span class="dwarn">${st}달 미납</span>` : ''}</th>${months.map(ym => cell(m, ym)).join('')}</tr>`; }).join('');
+  const xs = Object.entries(G.dues).filter(([k, v]) => k.startsWith('x-') && v && String(v.date || '').slice(0, 4) === String(duYear))
+    .map(([id, v]) => ({id, ...v})).sort((a, b) => String(b.date).localeCompare(String(a.date)) || num(b.at) - num(a.at));
+  const xrow = x => { const inn = x.kind === 'in', inner = `<span class="dt">${esc(String(x.date || '').slice(5).replace('-', '.'))}</span><span>${esc(String(x.what || '').slice(0, 40)) || (inn ? '들어온 돈' : '나간 돈')}</span><span class="am ${inn ? 'in' : 'out'}">${inn ? '+' : '−'}${esc(won(x.amt))}</span>`;
+    return `<li>${adm ? `<button class="drow" data-act="dxedit" data-id="${esc(x.id)}">${inner}</button>` : `<div class="drow">${inner}</div>`}</li>`; };
+  const old = box.querySelector('.scroll'), keep = old && box.dataset.y === String(duYear) ? old.scrollLeft : null;
+  setHTML(box, `<div class="dsum">
+<div class="bal"><small>지금 잔액</small><b>${esc(won(S.bal))}</b></div>
+<div><small>${+now.slice(5)}월 회비 낸 사람</small><b>${paidNow} / ${M.length}명</b></div>
+<div class="${late.length ? 'warn' : ''}"><small>${warn}달 이상 연속 미납</small><b>${late.length}명</b></div>
+<div><small>월 회비</small><b>${esc(won(fee))}</b></div>
+</div>
+<div class="dtop"><button class="nav" data-act="duyear" data-v="-1" ${duYear <= fy ? 'disabled' : ''} aria-label="이전 해">◀</button><b>${duYear}</b><button class="nav" data-act="duyear" data-v="1" ${duYear >= cy + 1 ? 'disabled' : ''} aria-label="다음 해">▶</button><span class="sp"></span>${owner && canAct() ? '<button class="link" data-act="dset">장부 설정</button>' : ''}</div>
+<div class="scroll"><table class="dgrid"><thead><tr><th class="nm" scope="col">이름</th>${months.map(ym => `<th scope="col" data-ym="${ym}">${+ym.slice(5)}월</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="13" class="hint">멤버가 아직 없어요.</td></tr>`}</tbody></table></div>
+<p class="dleg">✓ 냄 · 선납 · – 해당 없음 · 빨간 칸 안 냄 · 점선 이번 달${adm ? ' · 빈칸을 누르면 바로 냄으로 적히고, 적힌 칸을 누르면 고칠 수 있어요' : ''}${admins.length ? ' · 총무: ' + admins.join(', ') : ''}</p>
+<div class="sec-h"><h2>${duYear}년 들어오고 나간 돈</h2>${adm ? '<button class="link" data-act="dxnew">+ 기록하기</button>' : ''}</div>
+<div class="dsum"><div><small>회비로 들어온 돈</small><b>${esc(won(S.yFees))}</b></div><div><small>그 밖에 들어온 돈</small><b>${esc(won(S.yIns))}</b></div><div><small>나간 돈</small><b>${esc(won(S.yOuts))}</b></div></div>
+${xs.length ? `<ul class="dlist">${xs.map(xrow).join('')}</ul>` : `<div class="blank">${duYear}년에 따로 적은 돈이 없어요.${adm ? ' 경조사비나 모임 경비를 적어 두세요.' : ''}</div>`}`);
+  box.dataset.y = duYear;
+  const nsc = box.querySelector('.scroll');
+  if (nsc && nsc !== old && keep) nsc.scrollLeft = keep;
+  // 휴대폰에서도 이번 달이 보이게, 해마다 한 번만 가로로 옮겨요
+  const fk = duYear === cy ? now : duYear < cy ? duYear + '-12' : '';
+  if (fk && duScroll !== duYear + ':' + gid && !$('#tab-dues').hidden) {
+    duScroll = duYear + ':' + gid;
+    requestAnimationFrame(() => { const sc = box.querySelector('.scroll'), th = box.querySelector(`th[data-ym="${fk}"]`); if (sc && th && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, th.offsetLeft + th.offsetWidth - sc.clientWidth + 12); });
+  }
+}
+function duWrite(u, ym, rec) {
+  const path = 'groups/' + gid + '/dues/m-' + ym;
+  return G.dues['m-' + ym] ? {op: 'update', path, data: {['paid.' + u]: rec}} : {op: 'set', path, data: {paid: {[u]: rec}}, merge: true};
+}
+function duTap(u, ym) {
+  if (!duAdmin() || !G.members[u]) return;
+  const r = duRec(u, ym);
+  if (!r) { w(() => PANFB.batch([duWrite(u, ym, {amt: duFee(), at: Date.now(), by: pid})]), `${nick(u)} ${+ym.slice(5)}월 회비 ${won(duFee())} 적었어요`); return; }
+  duCell = {u, ym};
+  $('#duH').textContent = `${nick(u)} · ${ym.slice(0, 4)}년 ${+ym.slice(5)}월`;
+  $('#duNow').textContent = r.skip ? '지금: 해당 없음' : r.pre ? `지금: ${ym === r.pre ? '' : +String(r.pre).slice(5) + '월에 낸 '}선납` : `지금: ${won(r.amt)} 냄${num(r.n) > 1 ? ` (${num(r.n)}달 치)` : ''}`;
+  $('#duAmt').value = r.pre || r.skip ? duFee() : num(r.amt);
+  $('#duN').value = String([1, 2, 3, 6, 12].includes(num(r.n)) ? num(r.n) : 1);
+  $('#duClear').hidden = false;
+  openSheet('#duSheet', '#duAmt');
+}
+function saveDu() {
+  if (!duAdmin() || !duCell) return;
+  const {u, ym} = duCell, amt = Math.max(0, Math.round(num($('#duAmt').value))), n = Math.min(12, Math.max(1, num($('#duN').value) | 0)), at = Date.now();
+  const ops = [duWrite(u, ym, n > 1 ? {amt, at, by: pid, n} : {amt, at, by: pid})];
+  for (let i = 1; i < n; i++) ops.push(duWrite(u, ymAdd(ym, i), {amt: 0, pre: ym, at, by: pid}));
+  w(() => PANFB.batch(ops), n > 1 ? `${nick(u)} ${n}달 치 ${won(amt)} 적었어요` : '고쳤어요').then(ok => { if (ok) closeSheets(); });
+}
+function duMark(kind) {
+  if (!duAdmin() || !duCell) return;
+  const {u, ym} = duCell;
+  const op = kind === 'skip' ? duWrite(u, ym, {amt: 0, skip: true, at: Date.now(), by: pid}) : {op: 'update', path: 'groups/' + gid + '/dues/m-' + ym, data: {['paid.' + u]: PANFB.delField()}};
+  w(() => PANFB.batch([op]), kind === 'skip' ? '해당 없음으로 적었어요' : '기록을 지웠어요').then(ok => { if (ok) closeSheets(); });
+}
+function openDx(id) {
+  if (!duAdmin()) return;
+  const x = id && G.dues[id];
+  dxId = x ? id : null;
+  $('#dxH').textContent = x ? '기록 고치기' : '들어오고 나간 돈 기록';
+  $('#dxKind').value = x && x.kind === 'in' ? 'in' : 'out';
+  $('#dxDate').value = x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? x.date : ymd(new Date());
+  $('#dxWhat').value = x ? String(x.what || '') : '';
+  $('#dxAmt').value = x ? num(x.amt) : '';
+  $('#dxDel').hidden = !x;
+  openSheet('#dxSheet', '#dxWhat');
+}
+function saveDx() {
+  if (!duAdmin()) return;
+  const amt = Math.round(num($('#dxAmt').value)), what = $('#dxWhat').value.trim().slice(0, 40), date = $('#dxDate').value;
+  if (!(amt > 0)) { toast('금액을 넣어 주세요'); $('#dxAmt').focus(); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); $('#dxDate').focus(); return; }
+  const id = dxId && G.dues[dxId] ? dxId : 'x-' + rnd('');
+  const data = {kind: $('#dxKind').value === 'in' ? 'in' : 'out', amt, what, date, by: pid, at: Date.now()};
+  w(() => D('dues/' + id).set(data), dxId ? '고쳤어요' : '적었어요').then(ok => { if (ok) { closeSheets(); duYear = +date.slice(0, 4); render(); } });
+}
+function openDs() {
+  if (!(owner && canAct())) return;
+  const c = dcfg(), cy = new Date().getFullYear(), from = c ? c.from : YM(new Date());
+  $('#dsFee').value = c ? num(c.fee) : 20000;
+  $('#dsBase').value = c ? num(c.base) : 0;
+  $('#dsW').value = String(c && [2, 3, 4, 6].includes(num(c.warn)) ? num(c.warn) : 3);
+  const ys = []; for (let y = cy - 10; y <= cy + 1; y++) ys.push(y);
+  if (!ys.includes(+from.slice(0, 4))) ys.unshift(+from.slice(0, 4));
+  setHTML($('#dsY'), ys.map(y => `<option value="${y}">${y}년</option>`).join(''));
+  setHTML($('#dsM'), Array.from({length: 12}, (_, i) => `<option value="${String(i + 1).padStart(2, '0')}">${i + 1}월</option>`).join(''));
+  $('#dsY').value = from.slice(0, 4); $('#dsM').value = from.slice(5);
+  dsAdm.clear(); (c && Array.isArray(c.admins) ? c.admins : []).forEach(u => { if (G.members[u]) dsAdm.add(u); });
+  paintDs();
+  openSheet('#dsSheet', '#dsFee');
+}
+function paintDs() {
+  setHTML($('#dsAdm'), people().filter(m => m.id !== pid).map(m => `<button type="button" data-act="dsadm" data-id="${esc(m.id)}" aria-pressed="${dsAdm.has(m.id)}">${av(m, 32, false)}${esc(nick(m.id))}</button>`).join('') || '<p class="hint">고를 멤버가 아직 없어요.</p>');
+}
+function saveDs() {
+  if (!(owner && canAct())) return;
+  const fee = Math.max(0, Math.round(num($('#dsFee').value))), from = $('#dsY').value + '-' + $('#dsM').value;
+  if (!okYM(from)) return;
+  const data = {fee, from, base: Math.round(num($('#dsBase').value)), warn: num($('#dsW').value) || 3, admins: [...dsAdm].filter(u => G.members[u]).slice(0, 20), by: pid, at: Date.now()};
+  const first = !dcfg();
+  w(() => D('dues/cfg').set(data), first ? '회비 장부를 시작했어요' : '설정을 바꿨어요').then(ok => { if (ok) { closeSheets(); tab = 'dues'; duYear = null; render(); } });
+}
+
 function renderTab() {
   const T = curTab();
   for (const [k] of TABS) $('#tab-' + k).hidden = locked || T !== k;
   if (locked) return;
-  if (T === 'decide') { renderOpen(); renderDone(); } else if (T === 'submit') renderRounds(); else renderFiles();
+  if (T === 'decide') { renderOpen(); renderDone(); } else if (T === 'submit') renderRounds(); else if (T === 'dues') renderDues(); else renderFiles();
 }
 function renderOpen() {
   const box = $('#agendas');
@@ -1314,7 +1573,7 @@ function armOr(tag, fn) {
 }
 
 // sheets
-const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#dcSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
+const SHEETS = ['#joinSheet', '#panSheet', '#mtSheet', '#dcSheet', '#duSheet', '#dxSheet', '#dsSheet', '#adSheet', '#reSheet', '#rdSheet', '#sbSheet', '#flSheet'];
 function openSheet(s, f) { $(s).hidden = false; setTimeout(() => { const el = $(f); if (el) el.focus(); }, 50); }
 function anySheet() { return SHEETS.some(s => !$(s).hidden); }
 function closeSheets() { if (busy) return; SHEETS.forEach(s => { $(s).hidden = true; }); if (gstate === 'knock') $('#joinSheet').hidden = false; }
@@ -1643,6 +1902,15 @@ document.addEventListener('click', e => {
   else if (a === 'roomedit') openRoomSheet(rid);
   else if (a === 'meetgo') meetGo();
   else if (a === 'dcnew') openDc(null);
+  else if (a === 'dset') openDs();
+  else if (a === 'dsadm') { dsAdm.has(id) ? dsAdm.delete(id) : dsAdm.add(id); paintDs(); }
+  else if (a === 'duyear') { duYear = (duYear || new Date().getFullYear()) + (+b.dataset.v || 0); render(); }
+  else if (a === 'ducell') duTap(id, b.dataset.m);
+  else if (a === 'duskip') duMark('skip');
+  else if (a === 'duclear') duMark('clear');
+  else if (a === 'dxnew') openDx(null);
+  else if (a === 'dxedit') openDx(id);
+  else if (a === 'dxdel') { if (duAdmin() && dxId) w(() => D('dues/' + dxId).delete(), '기록을 지웠어요').then(ok => { if (ok) closeSheets(); }); }
   else if (a === 'dcedit') openDc(id);
   else if (a === 'body') { openBody.has(id) ? openBody.delete(id) : openBody.add(id); render(); }
   else if (a === 'meetout') { if (canAct()) w(() => D(P('meet') + '/p~' + pid).delete()); }
@@ -1672,6 +1940,9 @@ function doSubmit(f) {
   else if (f.id === 'mkForm') mkSave();
   else if (f.id === 'mtForm') saveMeet();
   else if (f.id === 'dcForm') saveDc();
+  else if (f.id === 'duForm') saveDu();
+  else if (f.id === 'dxForm') saveDx();
+  else if (f.id === 'dsForm') saveDs();
   else if (f.id === 'opForm') opAdd();
   else if (f.id === 'reForm') saveRoom();
   else if (f.id === 'rdForm') saveRound();
@@ -1821,7 +2092,7 @@ function enterApp() {
   remember(gid, GRP && GRP.name);
   db = PANFB.scoped('groups/' + gid + '/');
   assets = PANFB.files(gid);
-  ['members', 'rooms', 'roomlast'].forEach(listenG);
+  ['members', 'rooms', 'roomlast', 'dues'].forEach(listenG);
   D('pokes/' + pid).onSnapshot(s => { G.poke = s.exists ? s.data() : null; schedule(); }, () => {});
   startOwner();
   if (PANFB.isGoogle()) { if (ME && ME.g !== true) D('members/' + pid).update({g: true}).catch(() => {}); saveIds(); }
@@ -1866,7 +2137,7 @@ async function deleteGroup(force) {
   try {
     const rooms = await PANFB.list(base + 'rooms');
     for (const r of rooms) for (const c of [...ROOMCOLS, 'chat']) await wipe('rooms/' + r.id + '/' + c);
-    for (const c of [...ROOMCOLS, 'chat', 'roomlast', 'pokes', 'rooms', 'ids', 'bans', 'pass', 'secret']) await wipe(c);
+    for (const c of [...ROOMCOLS, 'chat', 'roomlast', 'pokes', 'dues', 'rooms', 'ids', 'bans', 'pass', 'secret']) await wipe(c);
     await wipe('members', pid);
     await PANFB.remove(base + 'members/' + pid);
     await PANFB.remove('groups/' + gid);
