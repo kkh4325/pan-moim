@@ -155,6 +155,16 @@ service cloud.firestore {
     match /groups/{g} {
       // 모임을 지우는 중이면 새로 생기는 건 막아요
       function open() { return grp(g).get('closing', false) == false; }
+      // 작은 파일 조각: 파일 하나(10MB까지)를 900KB씩 나눠 blobs에 넣어요. 올린 사람 이름으로만, 12조각까지.
+      function blobOk(d) {
+        return d.keys().hasOnly(['b', 'i', 'n', 'by', 'at'])
+          &amp;&amp; d.by == uid()
+          &amp;&amp; d.b is bytes &amp;&amp; d.b.size() &lt;= 921600
+          &amp;&amp; d.n is int &amp;&amp; d.n &gt;= 1 &amp;&amp; d.n &lt;= 12
+          &amp;&amp; d.i is int &amp;&amp; d.i &gt;= 0 &amp;&amp; d.i &lt; d.n;
+      }
+      // 조각은 고치지 않아요. 지우는 건 올린 사람과 모임장 (없는 조각을 지우는 건 괜찮아요)
+      function blobDel() { return isMember(g) &amp;&amp; (resource == null || resource.data.by == uid() || isOwner(g)); }
       // 초대 링크를 가진 사람은 모임 이름과 입장 방식만 볼 수 있어요. 목록 훑기는 모임장 본인 것만.
       allow get: if signedIn();
       allow list: if signedIn() &amp;&amp; resource.data.owner == uid();
@@ -254,9 +264,15 @@ service cloud.firestore {
             || (need == 'pick' &amp;&amp; uid() in r.get('pick', []))
           );
         }
+        match /blobs/{d} {
+          allow read: if roomOk();
+          allow create: if roomOk() &amp;&amp; open() &amp;&amp; blobOk(request.resource.data);
+          allow update: if false;
+          allow delete: if blobDel();
+        }
         match /{col}/{d} {
-          allow read, update, delete: if roomOk();
-          allow create: if roomOk() &amp;&amp; open();
+          allow read, update, delete: if roomOk() &amp;&amp; col != 'blobs';
+          allow create: if roomOk() &amp;&amp; open() &amp;&amp; col != 'blobs';
         }
       }
 
@@ -271,10 +287,18 @@ service cloud.firestore {
         allow update, delete: if isMember(g) &amp;&amp; (isOwner(g) || (d != 'cfg' &amp;&amp; treasurer()));
       }
 
+      // 전체 방의 작은 파일 조각
+      match /blobs/{d} {
+        allow read: if isMember(g);
+        allow create: if isMember(g) &amp;&amp; open() &amp;&amp; blobOk(request.resource.data);
+        allow update: if false;
+        allow delete: if blobDel();
+      }
+
       // 전체 방의 의제·투표·수다방·제출함·자료 등
       match /{col}/{d} {
-        allow read, update, delete: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues']);
-        allow create: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues']) &amp;&amp; open();
+        allow read, update, delete: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues', 'blobs']);
+        allow create: if isMember(g) &amp;&amp; !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues', 'blobs']) &amp;&amp; open();
       }
     }
   }
@@ -295,7 +319,7 @@ service cloud.firestore {
 
 <li class="st"><div class="sh"><label class="ck"><input type="checkbox" data-k="6" aria-label="6단계 완료"><span>6</span></label><h2>파일 올리기: 켤지 정하기</h2><span class="t">3분</span></div>
 <div class="sb">
-  <p>발표 자료나 제출함에 파일을 직접 올리려면 Storage가 필요해요. 안 켜도 앱은 다 돌아가고, 파일은 구글 드라이브 같은 링크로 나누면 돼요. 나중에 켜도 돼요.</p>
+  <p>Storage를 안 켜도 파일 하나에 10MB까지는 앱에 바로 올릴 수 있어요(데이터베이스에 잘게 나눠 넣어요). 더 큰 파일까지 올리려면 Storage가 필요해요. 나중에 켜도 돼요.</p>
   <div class="two">
     <div class="opt"><h3>지금 켜기</h3>
       <p><span class="path">빌드 → Storage → 시작하기</span>. 요금제 업그레이드(Blaze, 카드 등록)를 물어볼 수 있어요. 무료 한도 안에서는 0원이에요.</p>
@@ -303,7 +327,7 @@ service cloud.firestore {
       <p>만들어지면 <span class="path">규칙</span> 탭에 아래 규칙을 붙여 넣고 게시. 'Firestore에 접근 권한' 허용 창이 뜨면 허용해요.</p>
     </div>
     <div class="opt"><h3>나중에 <span class="tag">가볍게</span></h3>
-      <p>건너뛰어요. 카드 등록 없이 무료 요금제(Spark)로 계속 써요. 앱에서는 파일 대신 링크를 올리게 돼요.</p>
+      <p>건너뛰어요. 카드 등록 없이 무료 요금제(Spark)로 계속 써요. 파일은 하나에 10MB까지 올리고, 더 큰 파일은 링크로 나눠요.</p>
     </div>
   </div>
   <p class="note"><b>업그레이드했다면</b> 콘솔의 <span class="path">사용량 및 결제 → 세부정보 및 설정</span>에서 예산 알림(예: 월 1,000원)을 걸어 두세요. 알림은 돈을 막지는 않고 알려만 줘요.</p>

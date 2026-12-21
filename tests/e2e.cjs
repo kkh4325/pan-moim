@@ -1,11 +1,12 @@
 // 판 E2E 시험: 에뮬레이터가 떠 있어야 해요 (npx firebase emulators:start --project demo-pan)
 const { chromium } = require('playwright');
 const { initializeTestEnvironment } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, getDoc, getDocs, collection } = require('firebase/firestore');
+const { doc, setDoc, getDoc, getDocs, collection, Bytes } = require('firebase/firestore');
 const fs = require('fs');
 const BASE = 'http://127.0.0.1:5000/';
 const OUT = process.env.OUT || require('path').join(__dirname, '..', 'shots') + '/';
 const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
+let cfgNow = cfg; // 중간에 Storage를 끄고 '작은 파일' 방식도 시험해요
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -14,11 +15,12 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
   await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-pan/accounts', { method: 'DELETE' });
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'ops/boss@x.com'), { at: 1 }); });
 
-  const browser = await chromium.launch();
+  // 한글 파일 이름으로 내려받으려면 UTF-8 로캘이 필요해요 (없으면 이름이 'download'가 돼요)
+  const browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } });
   const errs = [];
   async function ctx(vp, google, scheme) {
     const c = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme || 'light', deviceScaleFactor: 1 });
-    await c.route('**/config.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: cfg }));
+    await c.route('**/config.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: cfgNow }));
     if (google) await c.addInitScript(g => { window.__panFakeGoogle = g; }, google);
     const p = await c.newPage();
     const tag = google ? google.email : 'anon';
@@ -248,6 +250,62 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
     console.log('file:', await txt(A, '#files .fcard'), '| fetch', r);
   });
 
+  // 7-2. Storage 없이 작은 파일 (데이터베이스에 900KB 조각으로): 올리고, 내려받아 내용 비교, 사진 미리 보기, 지우면 조각도 지워짐
+  await step('small files', async () => {
+    cfgNow = cfg.replace('storage: true', 'storage: false');
+    const chunks = async () => { let n = 0; await env.withSecurityRulesDisabled(async c => { n = (await getDocs(collection(c.firestore(), 'groups/' + gid + '/blobs'))).size; }); return n; };
+    await B.reload(); await B.waitForSelector('body:not(.gated)', { timeout: 15000 });
+    await B.click('#rc-main'); await B.waitForTimeout(300); await B.click('#tb-files');
+    await B.click('[data-act=filenew]');
+    const hint = await txt(B, '#flHint'), noUp = await B.isVisible('#flNoUp');
+    await B.setInputFiles('#flFile', { name: 'big.zip', mimeType: 'application/zip', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
+    await B.waitForFunction(() => document.querySelector('#toast').textContent.includes('10MB보다 커서'), null, { timeout: 5000 });
+    const big = require('crypto').randomBytes(2500000);
+    await B.setInputFiles('#flFile', { name: '스터디 2주차.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: big });
+    await B.fill('#flName', '2주차 발표');
+    await B.click('#flSave');
+    await B.waitForFunction(() => document.querySelector('#files').textContent.includes('2주차 발표'), null, { timeout: 30000 });
+    const n1 = await chunks();
+    await B.click('[data-act=filenew]');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    await B.setInputFiles('#flFile', { name: '단체사진.png', mimeType: 'image/png', buffer: png });
+    await B.click('#flSave');
+    await B.waitForFunction(() => document.querySelector('#files').textContent.includes('단체사진'), null, { timeout: 15000 });
+    await A.reload(); await A.waitForSelector('body:not(.gated)', { timeout: 15000 });
+    await A.click('#rc-main'); await A.waitForTimeout(300); await A.click('#tb-files');
+    await A.waitForFunction(() => document.querySelector('#files').textContent.includes('2주차 발표'), null, { timeout: 10000 });
+    const [dl] = await Promise.all([A.waitForEvent('download', { timeout: 20000 }), A.click('#files .fcard:has-text("2주차 발표") h4 a')]);
+    const got = fs.readFileSync(await dl.path());
+    if (Buffer.compare(got, big) !== 0) throw new Error('downloaded bytes differ: ' + got.length);
+    if (dl.suggestedFilename() !== '스터디 2주차.pptx') throw new Error('download name: ' + dl.suggestedFilename());
+    await A.waitForSelector('#files img[data-blob][src^="blob:"]', { timeout: 10000 });
+    const w = await A.$eval('#files img[data-blob]', i => i.complete && i.naturalWidth);
+    const [pop] = await Promise.all([A.waitForEvent('popup', { timeout: 10000 }), A.click('#files .fcard:has-text("단체사진") h4 a')]);
+    await pop.waitForLoadState().catch(() => {});
+    const popUrl = pop.url(); await pop.close();
+    await A.screenshot({ path: OUT + '11b-small-files.png' });
+    const card = '#files .fcard:has-text("2주차 발표") [data-act=fdel]';
+    await B.click(card); await B.waitForTimeout(100); await B.click(card);
+    await B.waitForFunction(() => !document.querySelector('#files').textContent.includes('2주차 발표'), null, { timeout: 10000 });
+    await B.waitForTimeout(800);
+    const n2 = await chunks();
+    console.log('small files: hint', hint, '| noUp shown', noUp, '| chunks after pptx', n1, '| download', dl.suggestedFilename(), got.length, 'bytes same', '| img width', w, '| popup', popUrl.slice(0, 5), '| chunks after delete', n2);
+    if (n1 !== 3 || n2 !== 1) throw new Error('chunk count ' + n1 + ' -> ' + n2);
+    // 다른 방에 올리면 그 방 폴더에 조각이 생겨요
+    await A.click('.rc:has-text("운영진 회의")'); await A.waitForTimeout(300); await A.click('#tb-files');
+    await A.click('[data-act=filenew]');
+    await A.setInputFiles('#flFile', { name: '회의록.txt', mimeType: 'text/plain', buffer: Buffer.from('운영진 회의록') });
+    await A.click('#flSave');
+    await A.waitForFunction(() => document.querySelector('#files').textContent.includes('회의록'), null, { timeout: 15000 });
+    let roomChunks = 0;
+    await env.withSecurityRulesDisabled(async c => { const f = c.firestore(); for (const r of (await getDocs(collection(f, 'groups/' + gid + '/rooms'))).docs) roomChunks += (await getDocs(collection(f, 'groups/' + gid + '/rooms/' + r.id + '/blobs'))).size; });
+    console.log('room upload chunks:', roomChunks);
+    if (roomChunks !== 1) throw new Error('room chunk missing');
+    await A.click('#rc-main'); await A.waitForTimeout(300);
+    // 모임을 지울 때 남는 조각까지 지우는지 보려고, 어디에도 안 적힌 조각 하나를 몰래 넣어 둬요
+    await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'groups/' + gid + '/blobs/orphan.0'), { b: Bytes.fromUint8Array(new Uint8Array(10)), i: 0, n: 1, by: 'x', at: 1 }); });
+  });
+
   // 8. 내보내기
   await step('kick', async () => {
     await A.click('#adBtn');
@@ -326,8 +384,8 @@ const cfg = fs.readFileSync(__dirname + '/emu-config.js', 'utf8');
     await env.withSecurityRulesDisabled(async c => {
       const f = c.firestore(), g = 'groups/' + gid, out = left;
       out.group = (await getDoc(doc(f, g))).exists();
-      for (const col of ['members', 'agendas', 'votes', 'chat', 'rooms', 'secret', 'pass', 'ids', 'bans', 'meet', 'roomlast', 'pokes', 'files', 'rounds']) { const n = (await getDocs(collection(f, g + '/' + col))).size; if (n) out[col] = n; }
-      for (const r of roomIds) for (const col of ['chat', 'agendas', 'meet']) { const n = (await getDocs(collection(f, g + '/rooms/' + r + '/' + col))).size; if (n) out[r + '/' + col] = n; }
+      for (const col of ['members', 'agendas', 'votes', 'chat', 'rooms', 'secret', 'pass', 'ids', 'bans', 'meet', 'roomlast', 'pokes', 'files', 'rounds', 'blobs', 'dues']) { const n = (await getDocs(collection(f, g + '/' + col))).size; if (n) out[col] = n; }
+      for (const r of roomIds) for (const col of ['chat', 'agendas', 'meet', 'blobs', 'files']) { const n = (await getDocs(collection(f, g + '/rooms/' + r + '/' + col))).size; if (n) out[r + '/' + col] = n; }
     });
     console.log('left after delete:', JSON.stringify(left), '| rooms checked', roomIds.length);
     if (left.group || Object.keys(left).length > 1) throw new Error('data left: ' + JSON.stringify(left));

@@ -7,6 +7,7 @@ import {
 import {
   initializeFirestore, connectFirestoreEmulator, doc, collection, setDoc, updateDoc, deleteDoc, addDoc,
   onSnapshot, getDoc, getDocs, query, where, writeBatch, serverTimestamp, deleteField, runTransaction,
+  Bytes, getCountFromServer,
 } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 
@@ -134,8 +135,45 @@ function files(gid) {
   };
 }
 
+// 작은 파일: Storage 없이 데이터베이스에 900KB씩 나눠 넣어요 (파일 하나 10MB까지, 12조각).
+// base는 방 폴더 (예: groups/모임/ 또는 groups/모임/rooms/방/). 조각 이름은 '파일id.번호'.
+const CHUNK = 900 * 1024, MAXN = 12;
+function blobs(base) {
+  const at = (id, i) => doc(fs, `${base}blobs/${id}.${i}`);
+  const remove = (id, n) => {
+    const b = writeBatch(fs);
+    for (let i = 0; i < n; i++) b.delete(at(id, i));
+    return b.commit();
+  };
+  return {
+    max: CHUNK * MAXN,
+    async upload(file, onp) {
+      const u = me(); if (!u) throw { code: 'signed_out', message: '다시 들어와 주세요.' };
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const n = Math.max(1, Math.ceil(buf.length / CHUNK));
+      if (n > MAXN) throw { code: 'too_big' };
+      const id = newId();
+      try {
+        for (let i = 0; i < n; i++) {
+          await setDoc(at(id, i), { b: Bytes.fromUint8Array(buf.subarray(i * CHUNK, (i + 1) * CHUNK)), i, n, by: u.uid, at: Date.now() });
+          if (onp) onp(i + 1, n);
+        }
+      } catch (e) { remove(id, n).catch(() => {}); throw e; }
+      return { db: id, n, sizeBytes: buf.length, contentType: file.type || 'application/octet-stream' };
+    },
+    async load(id, n, type) {
+      const parts = await Promise.all(Array.from({ length: n }, (_, i) => getDoc(at(id, i))));
+      if (parts.some(s => !s.exists())) throw { code: 'not-found' };
+      return new Blob(parts.map(s => s.data().b.toUint8Array()), { type: type || 'application/octet-stream' });
+    },
+    remove,
+    // 모임을 지울 때: 남은 조각 수만 세요 (내용은 안 내려받아요)
+    count: () => getCountFromServer(collection(fs, base + 'blobs')).then(s => s.data().count),
+  };
+}
+
 window.PANFB = {
-  init, ready, me, isGoogle, googleInfo, google, logout, scoped, batch, getOne, listen, listenCol, list, put, patch, remove, claim, myGroups, newId, files,
+  init, ready, me, isGoogle, googleInfo, google, logout, scoped, batch, getOne, listen, listenCol, list, put, patch, remove, claim, myGroups, newId, files, blobs,
   now: serverTimestamp, delField: deleteField,
   storage: () => !!st,
 };

@@ -228,6 +228,7 @@ button.wa:hover{background:var(--bg);color:var(--ink)}
 .fcard{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
 .fprev{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:132px;background:var(--bg);color:var(--sub);text-decoration:none;border-bottom:1px solid var(--line)}
 .fprev img{width:100%;height:100%;object-fit:cover;display:block}
+img[data-blob]:not([src]){visibility:hidden}
 .ft{font-family:'Space Grotesk','Noto Sans KR',sans-serif;font-weight:700;font-size:22px;color:var(--ink)}
 .fprev small{font-size:13px;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fbody{padding:10px 12px 6px;display:flex;flex-direction:column;gap:2px;flex:1}
@@ -666,7 +667,7 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
       <span class="field">파일 (선택, 3개까지)</span>
       <ul class="pick" id="sbList"></ul>
       <label class="filebtn" id="sbPick"><input type="file" id="sbFile" multiple>파일 고르기</label>
-      <p class="hint">파워포인트·한글·PDF·사진·영상 등 어떤 파일이든 하나에 32MB까지 올릴 수 있어요.</p>
+      <p class="hint" id="sbHint"></p>
     </div>
     <p class="hint" id="sbNoUp" hidden>이 판은 아직 파일 올리기가 꺼져 있어요. 구글 드라이브 같은 링크로 내 주세요.</p>
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary" id="sbSave">제출하기</button></div>
@@ -681,7 +682,7 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
       <span class="field">파일</span>
       <ul class="pick" id="flList"></ul>
       <label class="filebtn" id="flPick"><input type="file" id="flFile">파일 고르기</label>
-      <p class="hint">어떤 파일이든 하나에 32MB까지 올릴 수 있어요.</p>
+      <p class="hint" id="flHint"></p>
     </div>
     <p class="hint" id="flNoUp" hidden>이 판은 아직 파일 올리기가 꺼져 있어요. 링크로 나눠 주세요.</p>
     <label class="field" for="flLink">또는 링크</label>
@@ -719,12 +720,12 @@ const TABS = [['decide', '정하기'], ['submit', '제출함'], ['files', '자�
 const ROOMCOLS = ['agendas', 'votes', 'fires', 'comments', 'quests', 'rounds', 'subs', 'files', 'meet'];
 const EVTAB = {new: 'decide', dec: 'decide', rule: 'decide', round: 'submit', sub: 'submit', order: 'submit', file: 'files'};
 const TABCOL = {decide: 'agendas', submit: 'rounds', files: 'files', dues: 'dues'};
-const MAXF = 32 * 1024 * 1024;
+const MAXF = 32 * 1024 * 1024, SMALLF = 10 * 1024 * 1024;
 
 const G = {members: {}, rooms: {}, roomlast: {}, dues: {}, meta: null, poke: null};
 const blank = () => ({agendas: {}, votes: {}, fires: {}, comments: {}, quests: {}, chat: {}, rounds: {}, subs: {}, files: {}, meet: {}});
 let R = blank();
-let db = null, assets = null, pid = null, ro = false, owner = false, offline = false, sel = null, armed = null;
+let db = null, assets = null, small = false, pid = null, ro = false, owner = false, offline = false, sel = null, armed = null;
 let gid = null, GRP = null, ME = null, grpSeen = false, inApp = false, gstate = 'loading', IDS = {}, SECRET = null, locked = false, knownPend = null, gUnsubs = [], mkMode = 'pwok', reNeed = 'all';
 const reP = new Set(), openBody = new Set();
 let dcId = null;
@@ -811,34 +812,90 @@ function typeLabel(t, n) {
   return i > 0 && s.length - i <= 6 ? s.slice(i + 1).toUpperCase() : '파일';
 }
 const fmtSize = b => { b = num(b); return b >= 1048576 ? (b / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB'; };
-const atts = o => (Array.isArray(o && o.a) ? o.a : o && o.a && typeof o.a === 'object' ? [o.a] : []).filter(a => a && typeof a === 'object' && assetUrl(a)).slice(0, 5);
+// 파일 저장: Storage를 켰으면 Storage(32MB까지), 아니면 데이터베이스에 잘게 나눠서(10MB까지)
+const upOn = () => !!assets || small;
+const maxF = () => assets ? MAXF : SMALLF;
+const tooBig = f => `${f.name} 파일은 ${assets ? '32' : '10'}MB보다 커서 올릴 수 없어요. 큰 파일은 구글 드라이브 같은 링크로 나눠 주세요.`;
+const RB = r => 'groups/' + gid + '/' + PR(r, '');
+const isDb = a => !!(a && typeof a === 'object' && typeof a.db === 'string' && /^[A-Za-z0-9]{8,40}$/.test(a.db) && Number.isInteger(a.n) && a.n >= 1 && a.n <= 12);
+const okAsset = a => !!(a && typeof a === 'object' && (assetUrl(a) || isDb(a)));
+const atts = o => (Array.isArray(o && o.a) ? o.a : o && o.a && typeof o.a === 'object' ? [o.a] : []).filter(okAsset).slice(0, 5);
+// 데이터베이스에 넣은 파일은 누를 때 조각을 모아서 열어요. 사진은 3MB까지 미리 보여 줘요.
+const blobCache = new Map(), blobWait = new Map(), blobBad = new Set();
+const blobView = a => isDb(a) && String(a.type || '').startsWith('image/') && num(a.size) <= 3 * 1024 * 1024;
+const fileAttrs = a => assetUrl(a) ? `href="${esc(assetUrl(a))}" target="_blank" rel="noopener noreferrer"`
+  : `href="#" data-act="blob" data-b="${esc(a.db)}" data-n="${a.n}" data-t="${esc(String(a.type || ''))}" data-nm="${esc(String(a.name || '파일').slice(0, 80))}"`;
+const blobImg = (a, cls, alt) => { const u = blobCache.get(a.db); return `<img${cls ? ` class="${cls}"` : ''} data-blob="${esc(a.db)}" data-n="${a.n}" data-t="${esc(String(a.type || ''))}"${u ? ` src="${esc(u)}"` : ''} alt="${alt}">`; };
+function blobGet(id, n, t) {
+  if (blobCache.has(id)) return Promise.resolve(blobCache.get(id));
+  if (!blobWait.has(id)) blobWait.set(id, PANFB.blobs(RB(rid)).load(id, n, t).then(b => { const u = URL.createObjectURL(b); blobCache.set(id, u); return u; }).finally(() => blobWait.delete(id)));
+  return blobWait.get(id);
+}
+function hydrateBlobs() {
+  if (!db) return;
+  document.querySelectorAll('img[data-blob]:not([src])').forEach(img => {
+    const d = img.dataset, id = d.blob;
+    if (blobBad.has(id) || blobWait.has(id)) return;
+    blobGet(id, +d.n, d.t).then(u => { document.querySelectorAll('img[data-blob]:not([src])').forEach(x => { if (x.dataset.blob === id) x.src = u; }); }).catch(() => { blobBad.add(id); });
+  });
+}
+async function openBlob(el) {
+  const d = el.dataset, id = d.b, n = +d.n, t = String(d.t || ''), nm = String(d.nm || '파일');
+  if (!db || !id || !(n >= 1 && n <= 12)) return;
+  // 사진·PDF·영상은 새 창에서 보여 주고, 나머지(파워포인트·한글 등)는 내려받아요
+  const view = /^(image\/|video\/|audio\/|text\/plain$|application\/pdf$)/.test(t);
+  const win = view ? window.open('', '_blank') : null;
+  if (!blobCache.has(id)) toast('파일을 불러오는 중…');
+  try {
+    const u = await blobGet(id, n, t);
+    if (win && !win.closed) { win.location.href = u; return; }
+    const a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove();
+    toast(`${nm} 받았어요`);
+  } catch (e) {
+    if (win) try { win.close(); } catch (x) {}
+    toast(e && e.code === 'not-found' ? '지워진 파일이에요' : '파일을 열지 못했어요. 잠시 뒤 다시 해 주세요.');
+  }
+}
+function dropAsset(a, base) {
+  if (isDb(a)) PANFB.blobs(base || RB(rid)).remove(a.db, a.n).catch(() => {});
+  else if (assets && a && a.id) assets.delete(String(a.id)).catch(() => {});
+}
 function attHTML(o) {
   const out = [], L = safeLink(o.link);
   if (L) out.push(`<a class="fchip" href="${esc(L)}" target="_blank" rel="noopener noreferrer"><span class="ty">링크</span><span class="nm">${esc(host(L))}</span></a>`);
   for (const a of atts(o)) {
     const u = assetUrl(a), t = String(a.type || ''), nm = esc(String(a.name || '파일').slice(0, 60));
-    if (t.startsWith('image/')) out.push(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="${nm} 크게 보기"><img class="thumb" src="${esc(u)}" alt="${nm}" loading="lazy"></a>`);
-    else out.push(`<a class="fchip" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><span class="ty">${typeLabel(t, a.name)}</span><span class="nm">${nm}</span></a>`);
+    if (u && t.startsWith('image/')) out.push(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="${nm} 크게 보기"><img class="thumb" src="${esc(u)}" alt="${nm}" loading="lazy"></a>`);
+    else if (blobView(a)) out.push(`<a ${fileAttrs(a)} aria-label="${nm} 크게 보기">${blobImg(a, 'thumb', nm)}</a>`);
+    else out.push(`<a class="fchip" ${fileAttrs(a)}><span class="ty">${typeLabel(t, a.name)}</span><span class="nm">${nm}</span></a>`);
   }
   return out.length ? `<div class="att">${out.join('')}</div>` : '';
 }
 async function uploadAll(files, onp) {
   const out = [];
   for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    if (f.size > MAXF) throw {code: 'too_big', message: `${f.name} 파일은 32MB보다 커서 올릴 수 없어요. 링크로 나눠 주세요.`};
-    if (onp) onp(i + 1, files.length);
-    const r = await assets.upload(f);
-    out.push({id: String(r.id), url: String(r.url || ''), type: String(r.contentType || f.type || ''), size: num(r.sizeBytes || f.size), name: String(f.name || '파일').slice(0, 80)});
+    const f = files[i], name = String(f.name || '파일').slice(0, 80);
+    if (f.size > maxF()) throw {code: 'too_big', message: tooBig(f)};
+    if (onp) onp(i + 1, files.length, 0, 0);
+    if (assets) {
+      const r = await assets.upload(f);
+      out.push({id: String(r.id), url: String(r.url || ''), type: String(r.contentType || f.type || ''), size: num(r.sizeBytes || f.size), name});
+    } else if (small) {
+      try {
+        const r = await PANFB.blobs(RB(rid)).upload(f, (k, n) => { if (onp) onp(i + 1, files.length, k, n); });
+        out.push({db: String(r.db), n: r.n, type: String(r.contentType || ''), size: num(r.sizeBytes), name});
+      } catch (e) { out.forEach(a => dropAsset(a)); throw e; }
+    } else throw {code: 'permission_denied'};
   }
   return out;
 }
+const upPct = (k, n) => n > 1 ? ` ${Math.round(k / n * 100)}%` : '';
 function upErr(e) {
   const c = e && e.code;
   if (c === 'too_big' && e.message) toast(String(e.message));
   else if (c === 'storage/canceled') return;
-  else if (c === 'storage/quota-exceeded') toast('파일 저장 공간이 가득 찼어요. 링크로 나눠 주세요.');
-  else if (c === 'storage/unauthorized' || c === 'permission_denied') toast('파일을 올릴 권한이 없어요. 링크로 나눠 주세요.');
+  else if (c === 'storage/quota-exceeded' || c === 'resource-exhausted') toast('파일 저장 공간이나 오늘 쓸 수 있는 양을 다 썼어요. 링크로 나눠 주세요.');
+  else if (c === 'storage/unauthorized' || c === 'permission_denied' || c === 'permission-denied') toast('파일을 올릴 권한이 없어요. 링크로 나눠 주세요.');
   else toast('파일을 올리지 못했어요. 링크로 나누거나 잠시 뒤 다시 해 주세요.');
 }
 
@@ -1020,6 +1077,7 @@ function render() {
   else renderTab();
   if (fk && !a.isConnected) { const el = document.querySelector(fk); if (el) { el.focus({preventScroll: true}); try { if (s0 != null) el.setSelectionRange(s0, s1); } catch (e) {} } }
   if (pendingFlash && ready(TABCOL[curTab()]) && document.getElementById('card-' + pendingFlash)) { const id = pendingFlash; pendingFlash = null; setTimeout(() => flashCard(id), 60); }
+  hydrateBlobs();
 }
 function renderRooms() {
   const ids = roomIds(), archN = ids.filter(id => roomOf(id).arch).length;
@@ -1435,14 +1493,15 @@ function renderFiles() {
   setHTML($('#flBar'), can ? '<button class="primary" data-act="filenew">+ 자료 올리기</button>' : '');
   const box = $('#files');
   if (!ready('files')) { setHTML(box, '<p class="load">자료를 불러오는 중…</p>'); return; }
-  const list = Object.entries(R.files).filter(([, f]) => f && (assetUrl(f.a) || safeLink(f.link))).map(([id, f]) => ({id, ...f})).sort((a, b) => num(b.at) - num(a.at));
+  const list = Object.entries(R.files).filter(([, f]) => f && (okAsset(f.a) || safeLink(f.link))).map(([id, f]) => ({id, ...f})).sort((a, b) => num(b.at) - num(a.at));
   setHTML(box, list.length ? list.map(f => {
-    const a = f.a && typeof f.a === 'object' ? f.a : null, u = assetUrl(a), L = safeLink(f.link), t = a ? String(a.type || '') : '';
-    const href = esc(u || L), id = esc(f.id), nm = esc(String(f.name || '자료').slice(0, 60));
+    const a = okAsset(f.a) ? f.a : null, u = assetUrl(a), L = safeLink(f.link), t = a ? String(a.type || '') : '';
+    const at = a ? fileAttrs(a) : `href="${esc(L)}" target="_blank" rel="noopener noreferrer"`, id = esc(f.id), nm = esc(String(f.name || '자료').slice(0, 60));
     const prev = u && t.startsWith('image/')
-      ? `<a class="fprev" href="${href}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img src="${href}" alt="" loading="lazy"></a>`
-      : `<a class="fprev" href="${href}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><span class="ft">${u ? (t.startsWith('video/') ? '▶ 영상' : typeLabel(t, a.name)) : '링크'}</span><small>${u ? esc(String(a.name || '')) : esc(host(L))}</small></a>`;
-    return `<article class="fcard" id="card-${id}">${prev}<div class="fbody"><h4><a href="${href}" target="_blank" rel="noopener noreferrer">${nm}</a></h4>${f.note ? `<p class="fn">${esc(f.note)}</p>` : ''}<p class="meta fm">${av(G.members[f.by], 20, false)}${esc(nick(f.by))} · ${ago(f.at)}${a && a.size ? ' · ' + fmtSize(a.size) : ''}</p>${mayDel(f.by) ? `<button class="link danger sm" data-act="fdel" data-id="${id}">${armed === 'f' + f.id ? '정말 지울까요?' : '지우기'}</button>` : ''}</div></article>`;
+      ? `<a class="fprev" ${at} tabindex="-1" aria-hidden="true"><img src="${esc(u)}" alt="" loading="lazy"></a>`
+      : blobView(a) ? `<a class="fprev" ${at} tabindex="-1" aria-hidden="true">${blobImg(a, '', '')}</a>`
+      : `<a class="fprev" ${at} tabindex="-1" aria-hidden="true"><span class="ft">${a ? (t.startsWith('video/') ? '▶ 영상' : typeLabel(t, a.name)) : '링크'}</span><small>${a ? esc(String(a.name || '')) : esc(host(L))}</small></a>`;
+    return `<article class="fcard" id="card-${id}">${prev}<div class="fbody"><h4><a ${at}>${nm}</a></h4>${f.note ? `<p class="fn">${esc(f.note)}</p>` : ''}<p class="meta fm">${av(G.members[f.by], 20, false)}${esc(nick(f.by))} · ${ago(f.at)}${a && a.size ? ' · ' + fmtSize(a.size) : ''}</p>${mayDel(f.by) ? `<button class="link danger sm" data-act="fdel" data-id="${id}">${armed === 'f' + f.id ? '정말 지울까요?' : '지우기'}</button>` : ''}</div></article>`;
   }).join('') : `<div class="blank">아직 올린 자료가 없어요. ${can ? '발표 자료, 사진, 참고 링크를 모아 보세요.' : ''}</div>`);
 }
 function renderPoke() {
@@ -1769,7 +1828,8 @@ function openSub(r) {
   paintSb(); openSheet('#sbSheet', '#sbTitle');
 }
 function paintSb() {
-  $('#sbUp').hidden = !assets; $('#sbNoUp').hidden = !!assets;
+  $('#sbUp').hidden = !upOn(); $('#sbNoUp').hidden = upOn();
+  $('#sbHint').textContent = assets ? '파워포인트·한글·PDF·사진·영상 등 어떤 파일이든 하나에 32MB까지 올릴 수 있어요.' : '파워포인트·한글·PDF·사진 등 어떤 파일이든 하나에 10MB까지 올릴 수 있어요. 더 큰 파일은 링크로 내 주세요.';
   $('#sbList').innerHTML = sbKeep.map((a, i) => `<li><span>${esc(a.name || '파일')}</span><small>${typeLabel(a.type, a.name)}</small><button type="button" class="x" data-act="sbkeep" data-i="${i}" aria-label="${esc(a.name || '파일')} 빼기">×</button></li>`).join('')
     + sbNew.map((f, i) => `<li><span>${esc(f.name)}</span><small>${fmtSize(f.size)}</small><button type="button" class="x" data-act="sbrm" data-i="${i}" aria-label="${esc(f.name)} 빼기">×</button></li>`).join('');
   $('#sbPick').hidden = sbKeep.length + sbNew.length >= 3;
@@ -1784,10 +1844,11 @@ async function saveSub() {
   const btn = $('#sbSave'), label = btn.textContent, r = sbRound, k = key(r, pid), had = R.subs[k];
   busy = true; btn.disabled = true;
   try {
-    let att = sbKeep.slice();
+    let att = sbKeep.slice(), fresh = [];
     if (sbNew.length) {
-      if (!assets) throw {code: 'permission_denied'};
-      att = att.concat(await uploadAll(sbNew, (i, n) => { btn.textContent = `올리는 중 ${i}/${n}…`; }));
+      if (!upOn()) throw {code: 'permission_denied'};
+      fresh = await uploadAll(sbNew, (i, n, k, m) => { btn.textContent = `올리는 중 ${i}/${n}${upPct(k, m)}…`; });
+      att = att.concat(fresh);
     }
     btn.textContent = '저장하는 중…';
     busy = false;
@@ -1795,18 +1856,19 @@ async function saveSub() {
     if (ok) {
       $('#sbSheet').hidden = true;
       if (!had) sysChat('sub', r, x.title);
-      if (assets) for (const a of sbDrop) if (a.id) assets.delete(String(a.id)).catch(() => {});
+      for (const a of sbDrop) dropAsset(a);
       sbNew = []; sbDrop = [];
-    }
+    } else fresh.forEach(a => dropAsset(a));
   } catch (e) { upErr(e); }
   finally { busy = false; btn.disabled = false; btn.textContent = label; }
 }
 function openFile() {
   flNew = null; $('#flName').value = ''; $('#flNote').value = ''; $('#flLink').value = '';
-  paintFl(); openSheet('#flSheet', assets ? '#flFile' : '#flLink');
+  paintFl(); openSheet('#flSheet', upOn() ? '#flFile' : '#flLink');
 }
 function paintFl() {
-  $('#flUp').hidden = !assets; $('#flNoUp').hidden = !!assets;
+  $('#flUp').hidden = !upOn(); $('#flNoUp').hidden = upOn();
+  $('#flHint').textContent = assets ? '어떤 파일이든 하나에 32MB까지 올릴 수 있어요.' : '파워포인트·한글·PDF·사진 등 어떤 파일이든 하나에 10MB까지 올릴 수 있어요. 더 큰 파일은 링크로 나눠 주세요.';
   $('#flList').innerHTML = flNew ? `<li><span>${esc(flNew.name)}</span><small>${fmtSize(flNew.size)}</small><button type="button" class="x" data-act="flrm" aria-label="${esc(flNew.name)} 빼기">×</button></li>` : '';
   $('#flPick').hidden = !!flNew;
 }
@@ -1820,11 +1882,12 @@ async function saveFile() {
   busy = true; btn.disabled = true;
   try {
     const o = {by: pid, at: Date.now(), name, note, link: link || ''};
-    if (flNew) { if (!assets) throw {code: 'permission_denied'}; btn.textContent = '올리는 중…'; o.a = (await uploadAll([flNew]))[0]; }
+    if (flNew) { if (!upOn()) throw {code: 'permission_denied'}; btn.textContent = '올리는 중…'; o.a = (await uploadAll([flNew], (i, n, k, m) => { btn.textContent = `올리는 중…${upPct(k, m)}`; }))[0]; }
     busy = false;
     const id = rnd('f');
     const ok = await w(() => D(P('files') + '/' + id).set(o), '자료를 올렸어요');
     if (ok) { $('#flSheet').hidden = true; flNew = null; sysChat('file', id, name); }
+    else if (o.a) dropAsset(o.a);
   } catch (e) { upErr(e); }
   finally { busy = false; btn.disabled = false; btn.textContent = '올리기'; }
 }
@@ -1899,6 +1962,7 @@ function listenG(name) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'blob') { e.preventDefault(); openBlob(b); return; }
   if (a === 'jc') { join.color = okColor(b.dataset.v); paintJoin(); return; }
   if (a === 'ja') { join.acc = +b.dataset.v | 0; paintJoin(); return; }
   if (a === 'rek') { re.kind = KINDS[b.dataset.v] ? b.dataset.v : 'meet'; if (reAuto) re.emoji = KINDS[re.kind].e; paintRe(); return; }
@@ -1994,16 +2058,16 @@ document.addEventListener('click', e => {
   }
   else if (a === 'rdnew') openRound();
   else if (a === 'subnew' || a === 'subedit') openSub(id);
-  else if (a === 'subdel') armOr('s' + id, () => { const s = R.subs[key(id, pid)]; w(() => D(P('subs') + '/' + key(id, pid)).delete(), '제출을 취소했어요').then(ok => { if (ok && assets && s) for (const x of atts(s)) if (x.id) assets.delete(String(x.id)).catch(() => {}); }); });
+  else if (a === 'subdel') armOr('s' + id, () => { const s = R.subs[key(id, pid)]; w(() => D(P('subs') + '/' + key(id, pid)).delete(), '제출을 취소했어요').then(ok => { if (ok && s) atts(s).forEach(x => dropAsset(x)); }); });
   else if (a === 'shuffle') {
     const x = R.rounds[id], got = subsOf(id).map(s => s.uid); if (!x || got.length < 2) return;
     for (let i = got.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [got[i], got[j]] = [got[j], got[i]]; }
     w(() => D(P('rounds') + '/' + id).update({order: got}), '발표 순서를 뽑았어요').then(ok => { if (ok) sysChat('order', id, x.title, {o: got}); });
   }
-  else if (a === 'rdel') armOr('r' + id, () => w(() => D(P('rounds') + '/' + id).delete(), '제출함을 지웠어요').then(ok => { if (ok) for (const [k, s] of Object.entries(R.subs)) if (s && s.r === id) D(P('subs') + '/' + k).delete().catch(() => {}); }));
+  else if (a === 'rdel') armOr('r' + id, () => w(() => D(P('rounds') + '/' + id).delete(), '제출함을 지웠어요').then(ok => { if (ok) for (const [k, s] of Object.entries(R.subs)) if (s && s.r === id) D(P('subs') + '/' + k).delete().then(() => { if (s.uid === pid || owner) atts(s).forEach(x => dropAsset(x)); }).catch(() => {}); }));
   else if (a === 'sub2agenda') { const s = R.subs[id]; if (s) addAgenda(s.title); }
   else if (a === 'filenew') openFile();
-  else if (a === 'fdel') armOr('f' + id, () => { const f = R.files[id]; w(() => D(P('files') + '/' + id).delete(), '자료를 지웠어요').then(ok => { if (ok && assets && f && f.a && f.a.id && f.by === pid) assets.delete(String(f.a.id)).catch(() => {}); }); });
+  else if (a === 'fdel') armOr('f' + id, () => { const f = R.files[id]; w(() => D(P('files') + '/' + id).delete(), '자료를 지웠어요').then(ok => { if (ok && f && (f.by === pid || owner)) atts(f).forEach(x => dropAsset(x)); }); });
 });
 function doSubmit(f) {
   if (f.id === 'composer') addAgenda();
@@ -2040,14 +2104,14 @@ document.addEventListener('keydown', e => {
 $('#sbFile').addEventListener('change', e => {
   for (const f of [...e.target.files]) {
     if (sbKeep.length + sbNew.length >= 3) { toast('파일은 3개까지 낼 수 있어요'); break; }
-    if (f.size > MAXF) { toast(`${f.name} 파일은 32MB보다 커서 올릴 수 없어요. 링크로 내 주세요`); continue; }
+    if (f.size > maxF()) { toast(tooBig(f)); continue; }
     sbNew.push(f);
   }
   e.target.value = ''; paintSb();
 });
 $('#flFile').addEventListener('change', e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  if (f.size > MAXF) { toast(`${f.name} 파일은 32MB보다 커서 올릴 수 없어요. 링크로 나눠 주세요`); return; }
+  if (f.size > maxF()) { toast(tooBig(f)); return; }
   flNew = f; if (!$('#flName').value.trim()) $('#flName').value = f.name.replace(/\.[^.]+$/, '').slice(0, 60);
   paintFl();
 });
@@ -2167,6 +2231,7 @@ function enterApp() {
   remember(gid, GRP && GRP.name);
   db = PANFB.scoped('groups/' + gid + '/');
   assets = PANFB.files(gid);
+  small = !assets && typeof PANFB.blobs === 'function' && !(window.PAN_CONFIG && PAN_CONFIG.smallFiles === false);
   ['members', 'rooms', 'roomlast', 'dues'].forEach(listenG);
   D('pokes/' + pid).onSnapshot(s => { G.poke = s.exists ? s.data() : null; schedule(); }, () => {});
   startOwner();
@@ -2209,9 +2274,16 @@ async function deleteGroup(force) {
       n += Math.min(400, docs.length - i); msg.textContent = `지우는 중… ${n}개`;
     }
   };
+  // 작은 파일 조각: 자료·제출에 적힌 조각은 이름으로 바로 지우고, 그래도 남은 게 있을 때만 목록을 받아서 지워요
+  const wipeBlobs = async pre => {
+    const bl = PANFB.blobs(base + pre);
+    for (const c of ['files', 'subs']) for (const d of await PANFB.list(base + pre + c)) for (const a of atts(d)) if (isDb(a)) { await bl.remove(a.db, a.n); n += a.n; }
+    if (await bl.count()) await wipe(pre + 'blobs');
+  };
   try {
     const rooms = await PANFB.list(base + 'rooms');
-    for (const r of rooms) for (const c of [...ROOMCOLS, 'chat']) await wipe('rooms/' + r.id + '/' + c);
+    for (const r of rooms) { await wipeBlobs('rooms/' + r.id + '/'); for (const c of [...ROOMCOLS, 'chat']) await wipe('rooms/' + r.id + '/' + c); }
+    await wipeBlobs('');
     for (const c of [...ROOMCOLS, 'chat', 'roomlast', 'pokes', 'dues', 'rooms', 'ids', 'bans', 'pass', 'secret']) await wipe(c);
     await wipe('members', pid);
     await PANFB.remove(base + 'members/' + pid);

@@ -32,6 +32,16 @@ service cloud.firestore {
     match /groups/{g} {
       // 모임을 지우는 중이면 새로 생기는 건 막아요
       function open() { return grp(g).get('closing', false) == false; }
+      // 작은 파일 조각: 파일 하나(10MB까지)를 900KB씩 나눠 blobs에 넣어요. 올린 사람 이름으로만, 12조각까지.
+      function blobOk(d) {
+        return d.keys().hasOnly(['b', 'i', 'n', 'by', 'at'])
+          && d.by == uid()
+          && d.b is bytes && d.b.size() <= 921600
+          && d.n is int && d.n >= 1 && d.n <= 12
+          && d.i is int && d.i >= 0 && d.i < d.n;
+      }
+      // 조각은 고치지 않아요. 지우는 건 올린 사람과 모임장 (없는 조각을 지우는 건 괜찮아요)
+      function blobDel() { return isMember(g) && (resource == null || resource.data.by == uid() || isOwner(g)); }
       // 초대 링크를 가진 사람은 모임 이름과 입장 방식만 볼 수 있어요. 목록 훑기는 모임장 본인 것만.
       allow get: if signedIn();
       allow list: if signedIn() && resource.data.owner == uid();
@@ -131,9 +141,15 @@ service cloud.firestore {
             || (need == 'pick' && uid() in r.get('pick', []))
           );
         }
+        match /blobs/{d} {
+          allow read: if roomOk();
+          allow create: if roomOk() && open() && blobOk(request.resource.data);
+          allow update: if false;
+          allow delete: if blobDel();
+        }
         match /{col}/{d} {
-          allow read, update, delete: if roomOk();
-          allow create: if roomOk() && open();
+          allow read, update, delete: if roomOk() && col != 'blobs';
+          allow create: if roomOk() && open() && col != 'blobs';
         }
       }
 
@@ -148,10 +164,18 @@ service cloud.firestore {
         allow update, delete: if isMember(g) && (isOwner(g) || (d != 'cfg' && treasurer()));
       }
 
+      // 전체 방의 작은 파일 조각
+      match /blobs/{d} {
+        allow read: if isMember(g);
+        allow create: if isMember(g) && open() && blobOk(request.resource.data);
+        allow update: if false;
+        allow delete: if blobDel();
+      }
+
       // 전체 방의 의제·투표·수다방·제출함·자료 등
       match /{col}/{d} {
-        allow read, update, delete: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues']);
-        allow create: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues']) && open();
+        allow read, update, delete: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues', 'blobs']);
+        allow create: if isMember(g) && !(col in ['secret', 'pass', 'bans', 'ids', 'members', 'rooms', 'dues', 'blobs']) && open();
       }
     }
   }

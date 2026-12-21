@@ -9,7 +9,7 @@
 5. **운영자 등록**: Firestore 데이터 → 컬렉션 `ops` → 문서 ID = 내 구글 이메일(소문자) → 필드 `at`(number) = `1`.
 6. **파일 올리기(선택)**: Storage 시작(Blaze 업그레이드가 필요할 수 있어요, 무료 한도 안은 0원).
    미국 지역(`us-central1` 등)이면 5GB 무료. 규칙 탭에 `storage.rules` 붙여 넣고 게시.
-   안 켤 거면 `public/config.js`의 `storage`를 `false`로.
+   안 켤 거면 `public/config.js`의 `storage`를 `false`로. 그래도 파일 하나에 10MB까지는 데이터베이스에 잘게 나눠 올라가요.
 7. **올릴 곳 정하기**: GitHub Pages(추천, 공개 저장소) 또는 Firebase Hosting.
 8. **승인된 도메인**: Authentication → 설정 → 승인된 도메인에 `아이디.github.io` 추가 (Firebase Hosting이면 필요 없음).
 
