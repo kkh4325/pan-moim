@@ -97,7 +97,8 @@ h2{font-size:22px;font-weight:900;letter-spacing:-.02em;margin:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
 .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px;align-items:start}
 .grid>.blank,.grid>.load{grid-column:1/-1}
-.card.flash,.fcard.flash{box-shadow:0 0 0 3px var(--co)}
+.card.flash{box-shadow:0 0 0 3px var(--co)}
+.fcard.flash{box-shadow:inset 0 0 0 3px var(--co);border-radius:14px}
 .c-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 h3{font-size:18px;font-weight:700;line-height:1.35;margin:0;overflow-wrap:anywhere}
 .meta{font-size:13px;color:var(--sub);margin:2px 0 0}
@@ -223,21 +224,34 @@ button.wa:hover{background:var(--bg);color:var(--ink)}
 .fchip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ty{flex:none;font-family:'Space Grotesk','Noto Sans KR',sans-serif;font-size:11px;background:var(--bg);border-radius:6px;padding:1px 6px;color:var(--sub)}
 .thumb{display:block;width:96px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
-.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
-.files>.blank,.files>.load{grid-column:1/-1}
-.fcard{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
-.fprev{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:132px;background:var(--bg);color:var(--sub);text-decoration:none;border-bottom:1px solid var(--line)}
+.ftools{margin-bottom:20px}
+.ftools input{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;min-height:48px;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips:empty{display:none}
+.chips button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 14px;min-height:40px;font-weight:600;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips button span{color:var(--sub);font-weight:500;margin-inline-start:4px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button[aria-pressed=true] span{color:inherit}
+.sheet .chips{margin-top:8px}
+.ftools .hint:not(:empty){margin-top:10px}
+.fgrp{margin-bottom:22px}
+.fgrp h3{font-size:16px;font-weight:800;margin:0 0 8px;overflow-wrap:anywhere}
+.fgrp h3 span{color:var(--sub);font-weight:500;font-size:14px;margin-inline-start:4px}
+.flist{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.fcard{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:12px}
+.fcard+.fcard{border-top:1px solid var(--line)}
+.fprev{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--bg);color:var(--sub);text-decoration:none;align-self:start}
 .fprev img{width:100%;height:100%;object-fit:cover;display:block}
 img[data-blob]:not([src]){visibility:hidden}
-.ft{font-family:'Space Grotesk','Noto Sans KR',sans-serif;font-weight:700;font-size:22px;color:var(--ink)}
-.fprev small{font-size:13px;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fbody{padding:10px 12px 6px;display:flex;flex-direction:column;gap:2px;flex:1}
+.ft{font-family:'Space Grotesk','Noto Sans KR',sans-serif;font-weight:700;font-size:14px;color:var(--ink)}
+.fbody{min-width:0;display:flex;flex-direction:column;gap:2px}
 .fbody h4{margin:0;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
 .fbody h4 a{color:inherit;text-decoration:none}
 .fbody h4 a:hover{text-decoration:underline}
 .fn{margin:0;font-size:14px;color:var(--sub);overflow-wrap:anywhere}
 .fm{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.fbody .link{align-self:flex-start}
+.fact{display:flex;gap:14px}
+@media(max-width:600px){.fact{grid-column:2}}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(15,16,19,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}
 @media(min-width:600px){.sheet{align-items:center}}
 .panel{background:var(--card);border-radius:22px;padding:22px;width:min(460px,100%);max-height:calc(100dvh - 32px);overflow:auto}
@@ -457,6 +471,11 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
   <div id="tab-files" role="tabpanel" aria-labelledby="tb-files" hidden>
     <div class="sec-h"><h2>자료</h2><p class="hint">파일과 링크를 이 방에 모아 둬요</p></div>
     <div class="tbar" id="flBar"></div>
+    <div class="ftools" id="flTools" hidden>
+      <input type="search" id="flQ" maxlength="60" placeholder="자료 찾기 (이름, 설명, 올린 사람)" aria-label="자료 찾기" autocomplete="off" enterkeyhint="search">
+      <div class="chips" id="flCats" role="group" aria-label="분류"></div>
+      <p class="hint" id="flCnt" role="status"></p>
+    </div>
     <div class="files" id="files"></div>
   </div>
 
@@ -676,8 +695,8 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
 
 <div class="sheet" id="flSheet" hidden>
   <form class="panel" id="flForm" autocomplete="off" novalidate>
-    <h2>자료 올리기</h2>
-    <p>파일을 올리거나 링크를 붙여 이 방 사람들과 나눠요.</p>
+    <h2 id="flTitle">자료 올리기</h2>
+    <p id="flLead">파일을 올리거나 링크를 붙여 이 방 사람들과 나눠요.</p>
     <div id="flUp">
       <span class="field">파일</span>
       <ul class="pick" id="flList"></ul>
@@ -685,10 +704,13 @@ body.gated #joinSheet{background:var(--bg);align-items:flex-start;overflow:auto}
       <p class="hint" id="flHint"></p>
     </div>
     <p class="hint" id="flNoUp" hidden>이 판은 아직 파일 올리기가 꺼져 있어요. 링크로 나눠 주세요.</p>
-    <label class="field" for="flLink">또는 링크</label>
+    <label class="field" for="flLink" id="flLinkL">또는 링크</label>
     <input type="url" id="flLink" maxlength="500" placeholder="https://…" inputmode="url">
     <label class="field" for="flName">이름</label>
     <input type="text" id="flName" maxlength="60" placeholder="예: 1주차 발표 자료">
+    <label class="field" for="flCat">분류 (선택)</label>
+    <input type="text" id="flCat" maxlength="20" placeholder="예: 1회차">
+    <div class="chips" id="flPickCat" role="group" aria-label="분류 고르기"></div>
     <label class="field" for="flNote">한 줄 설명 (선택)</label>
     <input type="text" id="flNote" maxlength="200">
     <div class="row"><button type="button" class="ghost" data-act="close">닫기</button><button class="primary" id="flSave">올리기</button></div>
@@ -732,7 +754,7 @@ let dcId = null;
 let composing = false, compEl = null, pending = false, queued = false, deferSubmit = null, joinOpenedOnce = false, loadTimer = null;
 let rid = 'main', tab = null, roomTok = 0, unsubs = [], showArch = false, pendingFlash = null, busy = false;
 let chatOpen = false, chatReady = false, chatIds = [], chatSig = '', selMsg = null, unread = 0;
-let reId = null, reAuto = true, sbRound = null, sbKeep = [], sbDrop = [], sbNew = [], flNew = null;
+let reId = null, reAuto = true, sbRound = null, sbKeep = [], sbDrop = [], sbNew = [], flNew = null, flEdit = null;
 const re = {kind: 'meet', emoji: KINDS.meet.e};
 const drafts = {}, openTalk = new Set(), known = new Set(), bubbles = {}, loaded = new Set(), rl = new Set();
 const join = {color: COLORS[0], acc: 0};
@@ -1008,7 +1030,7 @@ const dueText = due => new Date(due).toLocaleDateString('ko-KR', {month: 'long',
 // render
 function schedule() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(); }); }
 function focusKey(a) {
-  if (!a || a === document.body || !a.closest || !a.closest('#rooms,#tabbar,#rhead,#archn,#agendas,#decided,#rounds,#files,#rdBar,#flBar,#members,#mystatus,#memberAct,#poke')) return null;
+  if (!a || a === document.body || !a.closest || !a.closest('#rooms,#tabbar,#rhead,#archn,#agendas,#decided,#rounds,#files,#rdBar,#flBar,#flCats,#members,#mystatus,#memberAct,#poke')) return null;
   if (a.id) return '#' + CSS.escape(a.id);
   const d = a.dataset || {}; if (!d.act) return null;
   return `[data-act="${CSS.escape(d.act)}"]` + (d.id != null ? `[data-id="${CSS.escape(d.id)}"]` : '') + (d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : '');
@@ -1488,21 +1510,47 @@ function renderRounds() {
   const list = roundList();
   setHTML(box, list.length ? list.map(roundHTML).join('') : `<div class="blank">아직 열린 제출함이 없어요. ${can ? '“제출함 열기”로 발표 자료나 과제, 다음 회의 안건을 모아 보세요.' : ''}</div>`);
 }
+// 자료 게시판: 분류로 묶고, 찾기로 걸러요. flF는 고른 분류 (null = 전체, '' = 분류 없음)
+let flF = null, flT = 0;
+const catOf = f => String((f && f.cat) || '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 20);
+const byCat = (a, b) => a.localeCompare(b, 'ko', {numeric: true});
+const flFlat = s => String(s ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+// 한글을 치는 중에 남는 낱자(ㄱ, ㅏ)는 빼고 찾아요
+const flWords = () => $('#flQ').value.normalize('NFC').toLowerCase().split(/\s+/).map(x => x.replace(/[ㄱ-ㅎㅏ-ㅣ]+$/, '')).filter(Boolean);
+const fileList = () => Object.entries(R.files).filter(([, f]) => f && (okAsset(f.a) || safeLink(f.link))).map(([id, f]) => ({...f, id})).sort((a, b) => num(b.at) - num(a.at));
+const fileCats = list => [...new Set(list.map(catOf).filter(Boolean))].sort(byCat);
+function flReset() { flF = null; clearTimeout(flT); $('#flQ').value = ''; }
+function fileHTML(f) {
+  const a = okAsset(f.a) ? f.a : null, u = assetUrl(a), L = safeLink(f.link), t = a ? String(a.type || '') : '';
+  const at = a ? fileAttrs(a) : `href="${esc(L)}" target="_blank" rel="noopener noreferrer"`, id = esc(f.id), nm = esc(String(f.name || '자료').slice(0, 60));
+  const prev = u && t.startsWith('image/') ? `<img src="${esc(u)}" alt="" loading="lazy">` : blobView(a) ? blobImg(a, '', '') : `<span class="ft">${a ? esc(typeLabel(t, a.name)) : '링크'}</span>`;
+  const info = [ago(f.at), a ? (a.size ? fmtSize(a.size) : '') : esc(host(L))].filter(Boolean).join(' · ');
+  return `<article class="fcard" id="card-${id}"><a class="fprev" ${at} tabindex="-1" aria-hidden="true">${prev}</a><div class="fbody"><h4><a ${at}>${nm}</a></h4>${f.note ? `<p class="fn">${esc(f.note)}</p>` : ''}<p class="meta fm">${av(G.members[f.by], 20, false)}${esc(nick(f.by))} · ${info}</p></div>${mayDel(f.by) ? `<div class="fact"><button class="link sm" data-act="fledit" data-id="${id}" aria-label="${nm} 고치기">고치기</button><button class="link danger sm" data-act="fdel" data-id="${id}">${armed === 'f' + f.id ? '정말 지울까요?' : '지우기'}</button></div>` : ''}</article>`;
+}
 function renderFiles() {
-  const can = canAct();
+  const can = canAct(), box = $('#files');
   setHTML($('#flBar'), can ? '<button class="primary" data-act="filenew">+ 자료 올리기</button>' : '');
-  const box = $('#files');
-  if (!ready('files')) { setHTML(box, '<p class="load">자료를 불러오는 중…</p>'); return; }
-  const list = Object.entries(R.files).filter(([, f]) => f && (okAsset(f.a) || safeLink(f.link))).map(([id, f]) => ({id, ...f})).sort((a, b) => num(b.at) - num(a.at));
-  setHTML(box, list.length ? list.map(f => {
-    const a = okAsset(f.a) ? f.a : null, u = assetUrl(a), L = safeLink(f.link), t = a ? String(a.type || '') : '';
-    const at = a ? fileAttrs(a) : `href="${esc(L)}" target="_blank" rel="noopener noreferrer"`, id = esc(f.id), nm = esc(String(f.name || '자료').slice(0, 60));
-    const prev = u && t.startsWith('image/')
-      ? `<a class="fprev" ${at} tabindex="-1" aria-hidden="true"><img src="${esc(u)}" alt="" loading="lazy"></a>`
-      : blobView(a) ? `<a class="fprev" ${at} tabindex="-1" aria-hidden="true">${blobImg(a, '', '')}</a>`
-      : `<a class="fprev" ${at} tabindex="-1" aria-hidden="true"><span class="ft">${a ? (t.startsWith('video/') ? '▶ 영상' : typeLabel(t, a.name)) : '링크'}</span><small>${a ? esc(String(a.name || '')) : esc(host(L))}</small></a>`;
-    return `<article class="fcard" id="card-${id}">${prev}<div class="fbody"><h4><a ${at}>${nm}</a></h4>${f.note ? `<p class="fn">${esc(f.note)}</p>` : ''}<p class="meta fm">${av(G.members[f.by], 20, false)}${esc(nick(f.by))} · ${ago(f.at)}${a && a.size ? ' · ' + fmtSize(a.size) : ''}</p>${mayDel(f.by) ? `<button class="link danger sm" data-act="fdel" data-id="${id}">${armed === 'f' + f.id ? '정말 지울까요?' : '지우기'}</button>` : ''}</div></article>`;
-  }).join('') : `<div class="blank">아직 올린 자료가 없어요. ${can ? '발표 자료, 사진, 참고 링크를 모아 보세요.' : ''}</div>`);
+  if (!ready('files')) { $('#flTools').hidden = true; setHTML(box, '<p class="load">자료를 불러오는 중…</p>'); return; }
+  const all = fileList(), cats = fileCats(all), n = c => all.filter(f => catOf(f) === c).length, none = n('');
+  $('#flTools').hidden = !all.length;
+  if (flF !== null && !(flF ? cats.includes(flF) : none && cats.length)) flF = null;
+  const chip = (act, v, l, c, on) => `<button type="button" data-act="${act}"${v === null ? '' : ` data-v="${esc(v)}"`} aria-pressed="${on}">${esc(l)}<span>${c}</span></button>`;
+  setHTML($('#flCats'), cats.length ? chip('flall', null, '전체', all.length, flF === null) + cats.map(c => chip('flcat', c, c, n(c), flF === c)).join('') + (none ? chip('flcat', '', '분류 없음', none, flF === '') : '') : '');
+  const ws = flWords();
+  const list = all.filter(f => {
+    if (flF !== null && catOf(f) !== flF) return false;
+    if (!ws.length) return true;
+    const a = okAsset(f.a) ? f.a : null, hay = flFlat([f.name, f.note, catOf(f), nick(f.by), a ? a.name : host(f.link), a ? typeLabel(a.type, a.name) : '링크'].join('\n'));
+    return ws.every(x => hay.includes(x));
+  });
+  const say = ws.length ? (list.length ? `${flF === null ? '' : (flF || '분류 없음') + '에서 '}${list.length}개를 찾았어요` : '') : !cats.length && all.length > 1 && all.some(f => mayDel(f.by)) ? '‘고치기’에서 분류를 적으면 회차나 주제별로 묶여요.' : '';
+  if ($('#flCnt').textContent !== say) $('#flCnt').textContent = say;
+  if (!all.length) { setHTML(box, `<div class="blank">아직 올린 자료가 없어요. ${can ? '발표 자료, 사진, 참고 링크를 모아 보세요.' : ''}</div>`); return; }
+  if (!list.length) { setHTML(box, `<div class="blank">찾는 자료가 없어요. 다른 낱말로 찾아보세요. <button type="button" class="link" data-act="flall">전체 보기</button></div>`); return; }
+  setHTML(box, [...cats, ''].map(c => {
+    const g = list.filter(f => catOf(f) === c); if (!g.length) return '';
+    return `<section class="fgrp">${cats.length ? `<h3>${esc(c || '분류 없음')}<span>${g.length}</span></h3>` : ''}<div class="flist">${g.map(fileHTML).join('')}</div></section>`;
+  }).join(''));
 }
 function renderPoke() {
   const p = G.poke, box = $('#poke');
@@ -1862,31 +1910,57 @@ async function saveSub() {
   } catch (e) { upErr(e); }
   finally { busy = false; btn.disabled = false; btn.textContent = label; }
 }
-function openFile() {
-  flNew = null; $('#flName').value = ''; $('#flNote').value = ''; $('#flLink').value = '';
-  paintFl(); openSheet('#flSheet', upOn() ? '#flFile' : '#flLink');
+function openFile(id) {
+  const f = id ? R.files[id] : null; if (id && !(f && mayDel(f.by))) return;
+  flNew = null; flEdit = f ? id : null;
+  const file = !!(f && okAsset(f.a));
+  $('#flTitle').textContent = f ? '자료 고치기' : '자료 올리기';
+  $('#flLead').textContent = f ? '이름, 분류, 설명을 바꿔요. 파일을 바꾸려면 지우고 다시 올려 주세요.' : '파일을 올리거나 링크를 붙여 이 방 사람들과 나눠요.';
+  if (f && !file) $('#flLead').textContent = '링크, 이름, 분류, 설명을 바꿔요.';
+  $('#flLinkL').textContent = f || !upOn() ? '링크' : '또는 링크';
+  $('#flLinkL').hidden = $('#flLink').hidden = file;
+  $('#flName').value = f ? String(f.name || '').slice(0, 60) : ''; $('#flNote').value = f ? String(f.note || '').slice(0, 200) : ''; $('#flLink').value = f ? safeLink(f.link) : '';
+  $('#flCat').value = f ? catOf(f) : flF || '';
+  $('#flSave').textContent = f ? '저장' : '올리기';
+  // 이미 쓰는 분류 먼저, 회차를 쓰면 다음 회차도 권해요
+  const cats = fileCats(fileList()), last = Math.max(0, ...cats.map(c => +(/^(\d{1,3})회차$/.exec(c) || [])[1] || 0));
+  const more = [last + 1 + '회차', '발표 자료', '참고 링크', '사진'].filter(c => !cats.includes(c)).slice(0, Math.max(1, 4 - cats.length));
+  $('#flPickCat').innerHTML = cats.slice(0, 20).concat(more).map(c => `<button type="button" data-act="flpick" data-v="${esc(c)}">${esc(c)}</button>`).join('');
+  paintFl(); openSheet('#flSheet', f ? '#flCat' : upOn() ? '#flFile' : '#flLink');
 }
+function paintCat() { const c = catOf({cat: $('#flCat').value}); document.querySelectorAll('#flPickCat button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === c)); }
 function paintFl() {
-  $('#flUp').hidden = !upOn(); $('#flNoUp').hidden = upOn();
+  $('#flUp').hidden = !!flEdit || !upOn(); $('#flNoUp').hidden = !!flEdit || upOn();
+  paintCat();
   $('#flHint').textContent = assets ? '어떤 파일이든 하나에 32MB까지 올릴 수 있어요.' : '파워포인트·한글·PDF·사진 등 어떤 파일이든 하나에 10MB까지 올릴 수 있어요. 더 큰 파일은 링크로 나눠 주세요.';
   $('#flList').innerHTML = flNew ? `<li><span>${esc(flNew.name)}</span><small>${fmtSize(flNew.size)}</small><button type="button" class="x" data-act="flrm" aria-label="${esc(flNew.name)} 빼기">×</button></li>` : '';
   $('#flPick').hidden = !!flNew;
 }
 async function saveFile() {
   if (busy) return;
+  const old = flEdit ? R.files[flEdit] : null, cat = catOf({cat: $('#flCat').value});
+  if (flEdit && !old) { toast('그 사이에 지워진 자료예요'); closeSheets(); return; }
   const link = normLink($('#flLink').value);
   if (link === null) { toast('링크는 https:// 로 시작하는 주소만 넣을 수 있어요'); $('#flLink').focus(); return; }
-  if (!flNew && !link) { toast('파일을 고르거나 링크를 넣어 주세요'); return; }
-  const name = ($('#flName').value.trim() || (flNew ? flNew.name : host(link))).slice(0, 60);
+  const oldA = old && okAsset(old.a) ? old.a : null;
+  if (!flNew && !link && !oldA) { toast(old ? '링크를 넣어 주세요' : '파일을 고르거나 링크를 넣어 주세요'); $('#flLink').focus(); return; }
+  const name = ($('#flName').value.trim() || (flNew ? flNew.name : oldA ? String(oldA.name || '자료') : host(link))).slice(0, 60);
   const note = $('#flNote').value.trim().slice(0, 200), btn = $('#flSave');
+  if (old) {
+    const o = {name, note, cat}; if (!oldA) o.link = link;
+    btn.disabled = true;
+    const ok = await w(() => D(P('files') + '/' + flEdit).set(o, {merge: true}), '자료를 고쳤어요');
+    btn.disabled = false; if (ok) { closeSheets(); render(); }
+    return;
+  }
   busy = true; btn.disabled = true;
   try {
-    const o = {by: pid, at: Date.now(), name, note, link: link || ''};
+    const o = {by: pid, at: Date.now(), name, note, link: link || '', cat};
     if (flNew) { if (!upOn()) throw {code: 'permission_denied'}; btn.textContent = '올리는 중…'; o.a = (await uploadAll([flNew], (i, n, k, m) => { btn.textContent = `올리는 중…${upPct(k, m)}`; }))[0]; }
     busy = false;
     const id = rnd('f');
     const ok = await w(() => D(P('files') + '/' + id).set(o), '자료를 올렸어요');
-    if (ok) { $('#flSheet').hidden = true; flNew = null; sysChat('file', id, name); }
+    if (ok) { $('#flSheet').hidden = true; flNew = null; if (flF !== cat) flF = null; $('#flQ').value = ''; render(); sysChat('file', id, name); }
     else if (o.a) dropAsset(o.a);
   } catch (e) { upErr(e); }
   finally { busy = false; btn.disabled = false; btn.textContent = '올리기'; }
@@ -1897,6 +1971,7 @@ function enterRoom(id, opts) {
   opts = opts || {};
   unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = [];
   roomTok++;
+  if (rid !== id) flReset();
   rid = id; LS.set('pan-room', id);
   R = blank(); rl.clear();
   chatReady = false; chatIds = []; chatSig = ''; selMsg = null; known.clear();
@@ -1970,6 +2045,9 @@ document.addEventListener('click', e => {
   if (a === 'sbkeep') { const i = +b.dataset.i; if (sbKeep[i]) sbDrop.push(sbKeep.splice(i, 1)[0]); paintSb(); return; }
   if (a === 'sbrm') { sbNew.splice(+b.dataset.i, 1); paintSb(); return; }
   if (a === 'flrm') { flNew = null; paintFl(); return; }
+  if (a === 'flpick') { const i = $('#flCat'); i.value = catOf({cat: i.value}) === b.dataset.v ? '' : b.dataset.v; paintCat(); return; }
+  if (a === 'flall') { flReset(); render(); return; }
+  if (a === 'flcat') { flF = flF === b.dataset.v ? null : b.dataset.v; render(); return; }
   if (a === 'close') { closeSheets(); return; }
   if (a === 'pan') { if (!canAct() || !owner) return; $('#panName').value = (GRP && GRP.name) || ''; openSheet('#panSheet', '#panName'); return; }
   if (a === 'profile') { openJoin(true); return; }
@@ -1998,7 +2076,7 @@ document.addEventListener('click', e => {
     LS.set('pan-poke-seen', num(G.poke && G.poke.at)); $('#poke').hidden = true;
     const r = b.dataset.rid || 'main', t = TABCOL[b.dataset.tab] ? b.dataset.tab : null;
     if (r !== rid) { if (r !== 'main' && !G.rooms[r]) { toast('그 방을 찾을 수 없어요'); return; } enterRoom(r, {tab: t, flash: id}); }
-    else { if (t) tab = t; render(); setTimeout(() => flashCard(id), 60); }
+    else { if (t) tab = t; if (R.files[id]) flReset(); render(); setTimeout(() => flashCard(id), 60); }
     return;
   }
   if (a === 'goroom') { if (id !== rid && (id === 'main' || G.rooms[id])) { if (!wide() && b.closest('#chat')) openChat(false); enterRoom(id); } return; }
@@ -2007,7 +2085,7 @@ document.addEventListener('click', e => {
   if (a === 'chatopen') { openChat(true); return; }
   if (a === 'chatclose') { openChat(false); return; }
   if (a === 'chatbottom') { const el = $('#chatList'); el.scrollTop = el.scrollHeight; markSeen(); return; }
-  if (a === 'jump') { const t = TABCOL[b.dataset.tab] ? b.dataset.tab : null; if (!wide()) openChat(false); if (t) tab = t; render(); setTimeout(() => flashCard(id), 60); return; }
+  if (a === 'jump') { const t = TABCOL[b.dataset.tab] ? b.dataset.tab : null; if (!wide()) openChat(false); if (t) tab = t; if (R.files[id]) flReset(); render(); setTimeout(() => flashCard(id), 60); return; }
   if (a === 'msg') {
     selMsg = selMsg === id ? null : id;
     document.querySelectorAll('#chatList .msg.sel').forEach(x => x.classList.remove('sel'));
@@ -2067,6 +2145,7 @@ document.addEventListener('click', e => {
   else if (a === 'rdel') armOr('r' + id, () => w(() => D(P('rounds') + '/' + id).delete(), '제출함을 지웠어요').then(ok => { if (ok) for (const [k, s] of Object.entries(R.subs)) if (s && s.r === id) D(P('subs') + '/' + k).delete().then(() => { if (s.uid === pid || owner) atts(s).forEach(x => dropAsset(x)); }).catch(() => {}); }));
   else if (a === 'sub2agenda') { const s = R.subs[id]; if (s) addAgenda(s.title); }
   else if (a === 'filenew') openFile();
+  else if (a === 'fledit') openFile(id);
   else if (a === 'fdel') armOr('f' + id, () => { const f = R.files[id]; w(() => D(P('files') + '/' + id).delete(), '자료를 지웠어요').then(ok => { if (ok && f && (f.by === pid || owner)) atts(f).forEach(x => dropAsset(x)); }); });
 });
 function doSubmit(f) {
@@ -2115,6 +2194,8 @@ $('#flFile').addEventListener('change', e => {
   flNew = f; if (!$('#flName').value.trim()) $('#flName').value = f.name.replace(/\.[^.]+$/, '').slice(0, 60);
   paintFl();
 });
+$('#flQ').addEventListener('input', () => { clearTimeout(flT); flT = setTimeout(() => { renderFiles(); hydrateBlobs(); }, 180); });
+$('#flCat').addEventListener('input', paintCat);
 $('#adPw').addEventListener('input', () => { $('#adPw').dataset.dirty = '1'; });
 $('#dbM').addEventListener('change', () => dbPrep($('#dbM').value));
 $('#dbAmt').addEventListener('input', paintDbSum);

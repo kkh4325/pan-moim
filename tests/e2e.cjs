@@ -22,6 +22,7 @@ let cfgNow = cfg; // 중간에 Storage를 끄고 '작은 파일' 방식도 시�
     const c = await browser.newContext({ viewport: vp || { width: 1280, height: 900 }, colorScheme: scheme || 'light', deviceScaleFactor: 1 });
     await c.route('**/config.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: cfgNow }));
     if (google) await c.addInitScript(g => { window.__panFakeGoogle = g; }, google);
+    c.setDefaultTimeout(12000);
     const p = await c.newPage();
     const tag = google ? google.email : 'anon';
     p.on('pageerror', e => errs.push(tag + ' pageerror: ' + e.message));
@@ -30,7 +31,9 @@ let cfgNow = cfg; // 중간에 Storage를 끄고 '작은 파일' 방식도 시�
   }
   const txt = (p, s) => p.evaluate(s => { const e = document.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, s);
   const pages = {};
-  const step = async (name, fn) => { try { await fn(); } catch (e) { errs.push('STEP ' + name + ': ' + e.message.split('\n')[0]); console.log('✗ step', name, e.message.split('\n')[0]);
+  // ONLY=create,knock,… 로 필요한 단계만 빨리 돌릴 수 있어요
+  const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+  const step = async (name, fn) => { if (only && !only.includes(name)) return; try { await fn(); } catch (e) { errs.push('STEP ' + name + ': ' + e.message.split('\n')[0]); console.log('✗ step', name, e.message.split('\n')[0]);
     for (const [k, p] of Object.entries(pages)) { try { await p.screenshot({ path: OUT + 'fail-' + name.replace(/\W/g, '') + '-' + k + '.png' }); console.log('   ', k, JSON.stringify(await p.evaluate(() => ({ gated: document.body.className, lock: document.querySelector('#lockp') && document.querySelector('#lockp').hidden, note: document.querySelector('#notice').textContent, toast: document.querySelector('#toast').textContent, h1: (document.querySelector('#rhead h1') || {}).textContent, url: location.href })))); } catch (x) {} } } };
 
   // 1. 모임장: 구글 로그인 → 모임 만들기
@@ -304,6 +307,79 @@ let cfgNow = cfg; // 중간에 Storage를 끄고 '작은 파일' 방식도 시�
     await A.click('#rc-main'); await A.waitForTimeout(300);
     // 모임을 지울 때 남는 조각까지 지우는지 보려고, 어디에도 안 적힌 조각 하나를 몰래 넣어 둬요
     await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'groups/' + gid + '/blobs/orphan.0'), { b: Bytes.fromUint8Array(new Uint8Array(10)), i: 0, n: 1, by: 'x', at: 1 }); });
+  });
+
+  // 7-3. 자료 게시판: 분류로 묶기, 고치기, 찾기
+  await step('files board', async () => {
+    const T = 10000, need = (ok, m) => { if (!ok) throw new Error(m); };
+    const heads = p => p.$$eval('#files .fgrp h3', hs => hs.map(h => h.firstChild.textContent));
+    const names = p => p.$$eval('#files .fcard h4', hs => hs.map(h => h.textContent));
+    const has = (p, t) => p.waitForFunction(t => document.querySelector('#files').textContent.includes(t), t, { timeout: T });
+    const link = async (p, name, cat, note) => {
+      await p.click('[data-act=filenew]');
+      await p.fill('#flLink', 'https://example.com/' + encodeURIComponent(name)); await p.fill('#flName', name);
+      if (cat != null) await p.fill('#flCat', cat);
+      if (note) await p.fill('#flNote', note);
+      await p.click('#flSave'); await has(p, name);
+    };
+    await B.click('#tb-files'); await A.click('#tb-files');
+    need(!(await heads(B)).length && !(await B.isVisible('#flCats')), 'no headings before any category');
+    await link(B, '첫 모임 정리', '1회차', '신경 회복 이야기');
+    // 다음 회차를 단추로 권해요
+    await B.click('[data-act=filenew]');
+    await B.click('#flPickCat [data-v="2회차"]');
+    need(await B.inputValue('#flCat') === '2회차' && await B.getAttribute('#flPickCat [data-v="2회차"]', 'aria-pressed') === 'true', 'category button');
+    await B.screenshot({ path: OUT + '11c-file-sheet.png' });
+    await B.click('#flSheet [data-act=close]');
+    await link(B, '둘째 모임 정리', '2회차');
+    await link(B, '열째 모임 정리', ' 10회차 ');
+    await link(A, '모임장 링크', null);
+    await has(B, '모임장 링크');
+    need((await heads(B)).join() === '1회차,2회차,10회차,분류 없음', 'group order ' + await heads(B));
+    // 고치기: 파일은 그대로 두고 분류만 바꿔요. 남의 자료는 모임장만 고쳐요
+    const own = await B.$$eval('#files .fcard', cs => cs.map(c => [c.querySelector('h4').textContent, !!c.querySelector('[data-act=fledit]')]));
+    need(own.find(x => x[0] === '모임장 링크')[1] === false && own.find(x => x[0] === '단체사진')[1] === true, 'edit buttons ' + JSON.stringify(own));
+    need((await A.$$('#files [data-act=fledit]')).length === own.length, 'owner edits all');
+    const doc1 = async n => { let r; await env.withSecurityRulesDisabled(async c => { r = (await getDocs(collection(c.firestore(), 'groups/' + gid + '/files'))).docs.map(d => d.data()).find(d => d.name === n); }); return r; };
+    const before = await doc1('단체사진');
+    await B.click('#files .fcard:has-text("단체사진") [data-act=fledit]');
+    need(!(await B.isVisible('#flLink')) && !(await B.isVisible('#flUp')), 'file edit hides link and picker');
+    await B.fill('#flCat', '사진'); await B.click('#flSave');
+    await B.waitForFunction(() => [...document.querySelectorAll('#files .fgrp h3')].some(h => h.firstChild.textContent === '사진'), null, { timeout: T });
+    const after = await doc1('단체사진');
+    need(after.cat === '사진' && after.by === before.by && after.at === before.at && JSON.stringify(after.a) === JSON.stringify(before.a), 'edit kept the file');
+    await A.click('#files .fcard:has-text("둘째 모임 정리") [data-act=fledit]');
+    await A.fill('#flName', '둘째 모임 정리 (고침)'); await A.click('#flSave'); await has(B, '둘째 모임 정리 (고침)');
+    // 분류 고르기: 새 자료에 그 분류가 미리 들어가요
+    await B.click('#flCats [data-v="1회차"]');
+    need((await names(B)).join() === '첫 모임 정리', 'filter ' + await names(B));
+    await B.click('[data-act=filenew]'); need(await B.inputValue('#flCat') === '1회차', 'category prefilled'); await B.click('#flSheet [data-act=close]');
+    await B.click('#flCats [data-act=flall]');
+    // 찾기: 설명, 올린 사람, 띄어쓰기 무시, 맥에서 온 풀어쓴 한글, 치는 중인 낱자
+    const find = async (q, want) => { await B.fill('#flQ', q); await B.waitForTimeout(350); const g = await names(B); need(g.join() === want.join(), `search ${q}: ${g}`); };
+    await find('신경', ['첫 모임 정리']);
+    await find('신경회복', ['첫 모임 정리']);
+    await find('신경'.normalize('NFD'), ['첫 모임 정리']);
+    await find('모임장 링ㅋ', ['모임장 링크']);
+    await find('정리 10회차', ['열째 모임 정리']);
+    const cnt = await txt(B, '#flCnt');
+    // 찾는 중에 다른 사람이 올려도 입력이 끊기지 않아요
+    await B.fill('#flQ', '정리'); await B.waitForTimeout(350);
+    await link(A, '새로 온 정리', '2회차'); await has(B, '새로 온 정리');
+    need(await B.evaluate(() => document.activeElement.id === 'flQ' && document.activeElement.value === '정리'), 'search focus kept');
+    await B.screenshot({ path: OUT + '11d-file-search.png' });
+    await find('없는낱말', []); const none = await txt(B, '#files');
+    await B.click('#files [data-act=flall]'); need((await names(B)).length === own.length + 1 && await B.inputValue('#flQ') === '', 'show all');
+    // 걸러 둔 채로 수다방에서 자료를 누르면 걸러진 게 풀리고 그 자료로 가요
+    await A.click('#flCats [data-v="1회차"]');
+    await A.click('#chatList .sys:has-text("열째 모임 정리") [data-act=jump]');
+    await A.waitForSelector('#files .fcard.flash:has-text("열째 모임 정리")', { timeout: T });
+    await A.waitForTimeout(1700);
+    await A.evaluate(() => scrollTo(0, 0)); await B.evaluate(() => scrollTo(0, 0));
+    await A.screenshot({ path: OUT + '11e-board.png', fullPage: true }); await B.screenshot({ path: OUT + '11f-board-phone.png', fullPage: true });
+    await B.emulateMedia({ colorScheme: 'dark' }); await B.screenshot({ path: OUT + '11g-board-dark.png', fullPage: true }); await B.emulateMedia({ colorScheme: 'light' });
+    const wide = await B.evaluate(() => document.documentElement.scrollWidth - innerWidth); need(wide <= 0, 'phone overflow ' + wide);
+    console.log('board:', (await heads(A)).join(' / '), '| count', cnt, '| none', none);
   });
 
   // 8. 내보내기
